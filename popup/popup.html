@@ -16,7 +16,7 @@
         <div class="brand">
           <span class="brand-icon">⏱️</span>
           <span class="brand-title">网页计时器</span>
-          <span class="brand-tag">博士科研版 v2.5.2</span>
+          <span class="brand-tag">博士科研版 v2.7.0</span>
         </div>
         <div id="trackerStatusBadge" class="tracker-status-badge" title="系统实时心跳监测状态">🟢 监测中</div>
       </div>
@@ -62,13 +62,19 @@
           </div>
         </div>
 
-        <!-- 时间段切换 Pills -->
-        <div class="period-selector">
-          <button class="period-btn active" data-period="today">今日</button>
-          <button class="period-btn" data-period="yesterday">昨日</button>
-          <button class="period-btn" data-period="week">近7天</button>
-          <button class="period-btn" data-period="month">近30天</button>
-          <button class="period-btn" data-period="all">全部</button>
+        <!-- 时间段切换 Pills & 分享海报入口 -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px;">
+          <div class="period-selector" style="margin-bottom: 0; flex: 1;">
+            <button class="period-btn active" data-period="today">今日</button>
+            <button class="period-btn" data-period="yesterday">昨日</button>
+            <button class="period-btn" data-period="week">近7天</button>
+            <button class="period-btn" data-period="month">近30天</button>
+            <button class="period-btn" data-period="all">全部</button>
+          </div>
+          <button id="openSharePosterBtn" class="btn btn-primary btn-sm" style="font-size: 11px; padding: 6px 12px; display: flex; align-items: center; gap: 4px; border-radius: 20px; white-space: nowrap;" title="一键生成高清打卡战报长图">
+            <span>📸</span>
+            <span>分享战报</span>
+          </button>
         </div>
 
         <!-- 智能习惯诊断洞察卡片 -->
@@ -135,22 +141,76 @@
           </div>
         </div>
 
-        <!-- 🔥 52周 GitHub 风格年度浏览热力图 -->
-        <div class="heatmap-box" id="heatmapBox">
+        <!-- 🔥 浏览活跃热度矩阵 (博士科研心流全景) -->
+        <div class="heatmap-box" id="heatmapBox" data-heat-mode="academic">
           <div class="heatmap-header">
-            <span class="heatmap-title">🔥 浏览活跃热力矩阵</span>
-            <span class="heatmap-legend">
-              <span>少</span>
-              <span class="square sq-0" title="0 分钟 (未打卡)"></span>
-              <span class="square sq-1" title="1 - 30 分钟"></span>
-              <span class="square sq-2" title="30 分钟 - 2 小时"></span>
-              <span class="square sq-3" title="2 - 4 小时"></span>
-              <span class="square sq-4" title="> 4 小时"></span>
-              <span>多</span>
-            </span>
+            <div class="heatmap-title-group">
+              <span class="heatmap-title">🔥 浏览活跃热度矩阵</span>
+              <div class="heatmap-mode-pills" id="heatmapModePills">
+                <button class="heatmap-mode-pill active" data-heat-mode="academic" title="查看学术科研文献研读投入热力">🎓 科研</button>
+                <button class="heatmap-mode-pill" data-heat-mode="total" title="查看全天总网页使用时长热力">⏱️ 综合</button>
+                <button class="heatmap-mode-pill" data-heat-mode="score" title="查看每日专注度评分热力">🎯 专注度</button>
+              </div>
+            </div>
+            <div class="heatmap-header-right">
+              <select id="heatmapSpanSelect" class="heatmap-span-select" title="切换热力图周跨度">
+                <option value="16">近16周 (4个月)</option>
+                <option value="26" selected>近26周 (半年)</option>
+                <option value="52">近52周 (全年)</option>
+              </select>
+            </div>
           </div>
-          <div class="heatmap-grid" id="heatmapGrid">
-            <!-- 52周打卡方块矩阵 -->
+
+          <!-- 宏观统计指标摘要条 -->
+          <div class="heatmap-summary-bar">
+            <div class="heat-sum-item">
+              <span class="heat-sum-label">活跃打卡</span>
+              <span class="heat-sum-val" id="heatActiveDays">--天</span>
+            </div>
+            <div class="heat-sum-item">
+              <span class="heat-sum-label">累计科研</span>
+              <span class="heat-sum-val" id="heatAcademicTotal">--h</span>
+            </div>
+            <div class="heat-sum-item">
+              <span class="heat-sum-label">最高单日</span>
+              <span class="heat-sum-val" id="heatPeakDay">--h</span>
+            </div>
+            <div class="heat-sum-item">
+              <span class="heat-sum-label">连续天数</span>
+              <span class="heat-sum-val" id="heatStreak">--天</span>
+            </div>
+          </div>
+
+          <!-- 矩阵主网格与坐标轴 -->
+          <div class="heatmap-container-wrapper">
+            <div class="heatmap-weekday-axis">
+              <span>一</span>
+              <span>三</span>
+              <span>五</span>
+              <span>日</span>
+            </div>
+            <div class="heatmap-scroll-area" id="heatmapScrollArea">
+              <div class="heatmap-month-axis" id="heatmapMonthAxis"></div>
+              <div class="heatmap-grid" id="heatmapGrid">
+                <!-- 由 renderHeatmap 动态生成 7xN 日历方格 -->
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部详情探针与图例 -->
+          <div class="heatmap-footer">
+            <div class="heatmap-cell-inspector" id="heatmapCellInspector">
+              <span class="inspector-hint">💡 悬停格子查看详情，点击下钻该日数据</span>
+            </div>
+            <div class="heatmap-legend" id="heatmapLegend">
+              <span id="legendMinLabel">少</span>
+              <span class="square sq-0" title="0 分钟"></span>
+              <span class="square sq-1" title="轻度投入"></span>
+              <span class="square sq-2" title="适度研读"></span>
+              <span class="square sq-3" title="深度沉浸"></span>
+              <span class="square sq-4" title="巅峰攻坚"></span>
+              <span id="legendMaxLabel">多</span>
+            </div>
           </div>
         </div>
 
@@ -485,11 +545,13 @@
             <button id="exportCsvBtn" class="btn btn-secondary">📊 导出 CSV 报表</button>
             <button id="exportMdBtn" class="btn btn-secondary">📄 导出 MD 简报</button>
             <button id="exportHtmlBtn" class="btn btn-secondary">🌐 导出 HTML 报告</button>
+            <button id="exportPosterBtn" class="btn btn-secondary">📸 分享战报图片</button>
+            <button id="copySummaryBtn" class="btn btn-secondary">📋 复制科研日报</button>
             <button id="importDataBtn" class="btn btn-secondary">📤 导入 JSON 数据</button>
             <button id="purgeShortBtn" class="btn btn-secondary">🧹 清理微小记录(&lt;10s)</button>
             <input type="file" id="importFileInput" accept=".json" style="display: none;">
             <button id="resetTodayBtn" class="btn btn-danger-soft">🔄 清空今日数据</button>
-            <button id="clearAllBtn" class="btn btn-danger" style="grid-column: span 2;">🗑️ 重置所有历史数据</button>
+            <button id="clearAllBtn" class="btn btn-danger">🗑️ 重置所有历史数据</button>
           </div>
         </div>
       </section>
@@ -589,32 +651,47 @@
     </div>
   </div>
 
-  <!-- 🖥️ 沉浸全屏专注模式 Overlay -->
-  <div id="pomoFocusOverlay" class="modal-overlay"
-    style="display: none; background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(16px); position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 999999;">
-    <div
-      style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; text-align: center; padding: 24px; color: white; position: relative;">
-      <button id="closeFocusOverlay" class="icon-btn"
-        style="position: absolute; top: 14px; right: 16px; font-size: 20px; color: white; background: transparent; border: none; cursor: pointer;">✕</button>
-      <div style="font-size: 44px; margin-bottom: 4px;">🎓</div>
-      <h2
-        style="margin-bottom: 6px; font-size: 18px; font-weight: 700; background: linear-gradient(135deg, #a855f7, #6366f1); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
-        沉浸科研专注阶段</h2>
-      <p id="overlayQuoteText"
-        style="font-size: 12px; opacity: 0.8; max-width: 280px; margin-bottom: 20px; line-height: 1.5;">
-        “科研是一场马拉松，唯有沉心专注，方能登峰造极。”</p>
-
-      <div
-        style="font-size: 52px; font-weight: 800; font-family: monospace; font-feature-settings: 'tnum'; margin-bottom: 8px; letter-spacing: 2px; text-shadow: 0 0 20px rgba(168,85,247,0.5);"
-        id="overlayTimerDisplay">25:00</div>
-      <div id="overlayStatusText"
-        style="font-size: 13px; opacity: 0.9; margin-bottom: 24px; padding: 4px 16px; background: rgba(255,255,255,0.1); border-radius: 20px;">
-        准备就绪</div>
-
-      <div style="display: flex; gap: 12px;">
-        <button id="overlayStartBtn" class="btn btn-primary btn-glow"
-          style="padding: 8px 20px; font-size: 14px;">开始专注</button>
-        <button id="overlayResetBtn" class="btn btn-secondary" style="padding: 8px 16px;">重置</button>
+  <!-- 📸 分享海报弹窗 Modal -->
+  <div id="sharePosterModal" class="modal-overlay" style="display: none;">
+    <div class="modal-card poster-modal-card">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 16px;">📸</span>
+          <h3>科研专注战报海报</h3>
+        </div>
+        <button id="closeSharePosterBtn" class="icon-btn">✕</button>
+      </div>
+      <!-- 战报定制工具栏: 周期 / 主题 / 金句 -->
+      <div class="poster-toolbar">
+        <div class="poster-tool-group">
+          <label for="posterPeriodSelect">📅 周期:</label>
+          <select id="posterPeriodSelect" class="poster-select">
+            <option value="today">今日研读</option>
+            <option value="yesterday">昨日研读</option>
+            <option value="week">近7天战报</option>
+            <option value="month">近30天战报</option>
+            <option value="all">全周期汇总</option>
+          </select>
+        </div>
+        <div class="poster-tool-group">
+          <label for="posterThemeSelect">🎨 主题:</label>
+          <select id="posterThemeSelect" class="poster-select">
+            <option value="cyber">🌌 极夜星空</option>
+            <option value="purple">🔮 赛博紫罗兰</option>
+            <option value="sunset">🌅 落日金晖</option>
+            <option value="emerald">🍃 翡翠幽林</option>
+          </select>
+        </div>
+        <button id="posterNextQuoteBtn" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 4px 8px; white-space: nowrap;" title="点击随机换一句学术励志金句">🔄 换金句</button>
+      </div>
+      <div class="poster-preview-body">
+        <div class="poster-canvas-wrapper">
+          <canvas id="sharePosterCanvas"></canvas>
+        </div>
+      </div>
+      <div class="modal-actions poster-actions">
+        <button id="downloadPosterBtn" class="btn btn-primary btn-glow">📥 下载高清长图 (PNG)</button>
+        <button id="copyPosterImgBtn" class="btn btn-secondary">📋 复制图片到剪贴板</button>
       </div>
     </div>
   </div>

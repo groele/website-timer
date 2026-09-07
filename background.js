@@ -10,6 +10,7 @@ class WebsiteTimer {
     this.isSaving = false;
     this.currentDay = this.getTodayKey();
     this.storageQueue = Promise.resolve();
+    this.dynamicAcademicDomains = new Set();
     
     this.defaultSettings = {
       blackList: ['newtab', 'extensions', 'devtools', 'localhost', '127.0.0.1'],
@@ -31,9 +32,20 @@ class WebsiteTimer {
     this.settings = { ...this.defaultSettings };
     this.initSettings();
     this.initPomodoro();
+    this.setupAlarms();
     this.initializeEventListeners();
     this.updateBadge();
     this.syncCurrentActiveTab();
+  }
+
+  setupAlarms() {
+    if (chrome.alarms) {
+      chrome.alarms.get('timer_heartbeat', (alarm) => {
+        if (!alarm) {
+          chrome.alarms.create('timer_heartbeat', { periodInMinutes: 1 });
+        }
+      });
+    }
   }
 
   async syncCurrentActiveTab() {
@@ -67,11 +79,14 @@ class WebsiteTimer {
 
   extractDomain(url) {
     try {
+      if (!url || typeof url !== 'string') return null;
       const urlObj = new URL(url);
-      if (['chrome:', 'chrome-extension:', 'edge:', 'about:', 'file:'].includes(urlObj.protocol)) {
+      const ignoredProtocols = ['chrome:', 'chrome-extension:', 'edge:', 'about:', 'file:', 'data:', 'blob:', 'javascript:', 'view-source:', 'brave:', 'opera:'];
+      if (ignoredProtocols.includes(urlObj.protocol)) {
         return null;
       }
-      let host = urlObj.hostname.replace(/^www\./, '');
+      let host = (urlObj.hostname || '').replace(/^www\./, '').trim().toLowerCase();
+      if (!host) return null;
 
       if (this.settings.subdomainGrouping) {
         const parts = host.split('.');
@@ -89,6 +104,77 @@ class WebsiteTimer {
     }
   }
 
+  // 🎓 智能判定是否属于学术科研平台/期刊 (多学科顶刊、出版集团、预印本、高校、元数据动态识别)
+  isAcademicDomain(domain) {
+    if (!domain) return false;
+    const d = domain.toLowerCase();
+
+    // 1. 用户自定义覆盖 (最高优先级)
+    if (this.settings?.customCategories && this.settings.customCategories[d]) {
+      return this.settings.customCategories[d] === 'academic';
+    }
+
+    // 2. 页面元数据动态探测成果缓存 (通过 Content Script 检测到 DOI/Citation Meta 的站点)
+    if (this.dynamicAcademicDomains && this.dynamicAcademicDomains.has(d)) {
+      return true;
+    }
+
+    // 3. 全球高校、科研院所顶级域名与组织后缀通用正则
+    // 覆盖: .edu, .edu.cn, .ac.uk, .ac.jp, .ac.kr, .edu.hk, .edu.tw, .edu.sg, .edu.au, .ac.in, .res.in, .cas.cn, .cstnet.cn 等
+    if (
+      /(\.edu|\.ac)(\.[a-z]{2,3})?$/i.test(d) ||
+      /\.(cas|cstnet)\.cn$/i.test(d) ||
+      /\.res\.in$/i.test(d) ||
+      /^(uni-|univ-)/i.test(d)
+    ) {
+      return true;
+    }
+
+    // 4. 国际与国内主流学术期刊出版商、预印本库、文献检索、顶会及科研工具库
+    const academicPublishers = [
+      // 顶级多学科与医学/生命科学期刊出版商 (Top Journals & Medical/Life Sciences)
+      'nature.com', 'science.org', 'sciencemag.org', 'cell.com', 'thelancet.com', 'nejm.org',
+      'jamanetwork.com', 'bmj.com', 'pnas.org', 'plos.org', 'elifesciences.org', 'biomedcentral.com',
+      // 全球主流综合学术出版集团 (Major International Publishers)
+      'sciencedirect.com', 'elsevier.com', 'springer.com', 'springeropen.com', 'link.springer.com',
+      'wiley.com', 'onlinelibrary.wiley.com', 'oup.com', 'academic.oup.com', 'cambridge.org',
+      'tandfonline.com', 'sagepub.com', 'emerald.com', 'degruyter.com', 'brill.com', 'karger.com',
+      'liebertpub.com', 'worldscientific.com', 'thieme-connect.com', 'thieme.com', 'portlandpress.com',
+      'edpsciences.org', 'mdpi.com', 'frontiersin.org', 'hindawi.com', 'benthamscience.com',
+      'royalsocietypublishing.org', 'annualreviews.org',
+      // 理工类顶尖学会与出版社 (STEM Societies)
+      'ieee.org', 'ieeexplore.ieee.org', 'acm.org', 'dl.acm.org', 'iop.org', 'iopscience.iop.org',
+      'aps.org', 'journals.aps.org', 'acs.org', 'pubs.acs.org', 'rsc.org', 'pubs.rsc.org',
+      'aip.org', 'pubs.aip.org', 'siam.org', 'ams.org', 'opticaopen.org',
+      // 预印本与开放仓储系统 (Preprints & Repositories)
+      'arxiv.org', 'ar5iv.labs.arxiv.org', 'biorxiv.org', 'medrxiv.org', 'chemrxiv.org', 'ssrn.com',
+      'osf.io', 'researchsquare.com', 'techrxiv.org', 'preprints.org', 'zenodo.org', 'figshare.com',
+      'datadryad.org', 'hal.science', 'archives-ouvertes.fr', 'philarchive.org', 'socarxiv.org', 'lingbuzz.net',
+      // 文献索引、引文网络与智能科研引擎 (Indexing, Citations & AI Discovery)
+      'scholar.google.com', 'scholar.google.cn', 'ncbi.nlm.nih.gov', 'pubmed.gov', 'europepmc.org',
+      'semanticscholar.org', 'webofscience.com', 'clarivate.com', 'scopus.com', 'dimensions.ai',
+      'crossref.org', 'doaj.org', 'dblp.org', 'openalex.org', 'lens.org', 'scite.ai', 'connectedpapers.com',
+      'researchrabbit.ai', 'researchrabbitapp.com', 'litmaps.com', 'consensus.app', 'elicit.org', 'elicit.com',
+      'scispace.com', 'typeset.io', 'undermind.ai', 'researchgate.net', 'academia.edu', 'jstor.org',
+      'muse.jhu.edu', 'openreview.net', 'arxiv-vanity.com',
+      // 中文核心期刊与国家科技数据库 (Chinese Academic & Research Portals)
+      'cnki.net', 'cnki.com.cn', 'wanfangdata.com.cn', 'wanfangdata.com', 'cqvip.com', 'cqvip.net',
+      'chaoxing.com', 'duxiu.com', 'cas.cn', 'cas.ac.cn', 'nstl.gov.cn', 'sciencenet.cn', 'cspm.com.cn',
+      'cssci.nju.edu.cn', 'xueshu.baidu.com',
+      // 计算机与人工智能顶会 (Top CS/AI Conferences)
+      'neurips.cc', 'icml.cc', 'iclr.cc', 'cvpr.thecvf.com', 'aclweb.org', 'usenix.org', 'distill.pub',
+      'paperswithcode.com', 'wandb.ai', 'huggingface.co',
+      // 学术写作、公式排版与文献管理 (Academic Writing & Reference Tools)
+      'overleaf.com', 'zotero.org', 'mendeley.com', 'mathpix.com', 'wolframalpha.com', 'chatpdf.com',
+      'notebooklm.google', 'notebooklm.google.com', 'deepl.com', 'quillbot.com', 'grammarly.com',
+      // 前沿 AI 科研大模型辅助 (Research Large Models)
+      'chatgpt.com', 'openai.com', 'claude.ai', 'anthropic.com', 'deepseek.com', 'kimi.ai', 'moonshot.cn',
+      'perplexity.ai', 'poe.com', 'groq.com', 'openrouter.ai', 'doubao.com', 'yuanbao.tencent.com'
+    ];
+
+    return academicPublishers.some(p => d === p || d.endsWith('.' + p));
+  }
+
   // 自动推断网站分类 (基于常用学术、开发、娱乐网站数据库)
   getDomainCategory(domain) {
     if (!domain) return 'other';
@@ -97,18 +183,11 @@ class WebsiteTimer {
       return this.settings.customCategories[domain];
     }
 
+    if (this.isAcademicDomain(domain)) {
+      return 'academic';
+    }
+
     const categories = {
-      // 🎓 学术科研专属分类 (优先级最高)
-      academic: [
-        'arxiv.org', 'biorxiv.org', 'medrxiv.org', 'ssrn.com', 'researchgate.net', 'zenodo.org', 'chemrxiv.org',
-        'nature.com', 'science.org', 'sciencedirect.com', 'ieee.org', 'acm.org', 'springer.com', 'wiley.com',
-        'acs.org', 'rsc.org', 'cell.com', 'pnas.org', 'plos.org', 'frontiersin.org', 'mdpi.com', 'iop.org', 'aps.org',
-        'scholar.google.com', 'semanticscholar.org', 'pubmed.ncbi.nlm.nih.gov', 'cnki.net', 'wanfangdata.com.cn',
-        'connectedpapers.com', 'researchrabbit.ai', 'webofscience.com', 'scopus.com', 'cqvip.com',
-        'overleaf.com', 'zotero.org', 'mendeley.com', 'elicit.org', 'consensus.app', 'scite.ai', 'chatpdf.com', 'arxiv-vanity.com',
-        'openreview.net', 'distill.pub', 'wandb.ai', 'huggingface.co', 'paperswithcode.com', 'crossref.org', 'jstor.org',
-        'chatgpt.com', 'openai.com', 'claude.ai', 'deepseek.com', 'kimi.ai', 'moonshot.cn', 'perplexity.ai', 'notebooklm.google', 'poe.com'
-      ],
       work: [
         'github.com', 'stackoverflow.com', 'gitee.com', 'v2ex.com', 'juejin.cn',
         'csdn.net', 'cnblogs.com', 'gitlab.com', 'notion.so', 'feishu.cn',
@@ -153,6 +232,10 @@ class WebsiteTimer {
         this.settings = { ...this.defaultSettings, ...result.timer_settings };
       } else {
         await chrome.storage.local.set({ timer_settings: this.defaultSettings });
+      }
+      const dynRes = await chrome.storage.local.get(['timer_dynamic_academic_domains']);
+      if (Array.isArray(dynRes.timer_dynamic_academic_domains)) {
+        dynRes.timer_dynamic_academic_domains.forEach(d => this.dynamicAcademicDomains.add(d));
       }
     } catch (e) {
       console.error('初始化设置失败:', e);
@@ -204,6 +287,21 @@ class WebsiteTimer {
       chrome.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name === 'pomodoro_timer') {
           this.handlePomodoroComplete();
+        } else if (alarm.name === 'timer_heartbeat') {
+          this.checkDailyRollover();
+          this.forceSave();
+        }
+      });
+    }
+
+    if (chrome.commands) {
+      chrome.commands.onCommand.addListener((command) => {
+        if (command === 'open-focus-mode') {
+          chrome.windows.create({
+            url: 'focus.html',
+            type: 'popup',
+            state: 'fullscreen'
+          });
         }
       });
     }
@@ -216,6 +314,15 @@ class WebsiteTimer {
           if (message.data.title) {
             this.activeTabInfo.title = message.data.title;
           }
+          if (message.data.isAcademic && this.activeTabInfo.domain) {
+            const dom = this.activeTabInfo.domain;
+            if (!this.dynamicAcademicDomains.has(dom)) {
+              this.dynamicAcademicDomains.add(dom);
+              chrome.storage.local.set({
+                timer_dynamic_academic_domains: Array.from(this.dynamicAcademicDomains)
+              }).catch(() => {});
+            }
+          }
           if (message.data.isActive) {
             this.lastHeartbeatTime = Date.now();
             if (!this.isUserActive) {
@@ -224,7 +331,7 @@ class WebsiteTimer {
             }
           } else {
             if (this.isUserActive) {
-              this.saveTimeSpent();
+              this.saveTimeSpent(true);
               this.isUserActive = false;
               this.lastActiveTime = null;
               this.lastHeartbeatTime = null;
@@ -256,7 +363,7 @@ class WebsiteTimer {
 
   async handleTabChange(tabId) {
     if (this.activeTabInfo && this.isUserActive) {
-      await this.saveTimeSpent();
+      await this.saveTimeSpent(true);
     }
 
     try {
@@ -273,6 +380,8 @@ class WebsiteTimer {
             tabId: tab.id
           };
           this.lastActiveTime = Date.now();
+          this.lastHeartbeatTime = Date.now();
+          this.isUserActive = true;
 
           if (this.pomodoro && this.pomodoro.isRunning && !this.pomodoro.isPaused && this.settings.pomoBlockDistract) {
             const cat = this.getDomainCategory(domain);
@@ -301,7 +410,7 @@ class WebsiteTimer {
   handleWindowBlur() {
     this.isUserActive = false;
     this.continuousActiveTime = 0;
-    this.saveTimeSpent();
+    this.saveTimeSpent(true);
   }
 
   async handleWindowFocus(windowId) {
@@ -320,7 +429,7 @@ class WebsiteTimer {
     if (state === 'idle' || state === 'locked') {
       this.isUserActive = false;
       this.continuousActiveTime = 0;
-      this.saveTimeSpent();
+      this.saveTimeSpent(true);
     } else if (state === 'active') {
       this.isUserActive = true;
       this.lastActiveTime = Date.now();
@@ -358,13 +467,14 @@ class WebsiteTimer {
     return chunks;
   }
 
-  async saveTimeSpent() {
+  async saveTimeSpent(isFlush = false) {
     if (!this.activeTabInfo || !this.lastActiveTime || this.settings.isPaused) {
       return;
     }
 
     // 🛡️ 心跳保护：如果距离上一次页面活跃心跳超过 45 秒，说明用户停止了交互或离开电脑，直接终止本次挂线计时
-    if (this.lastHeartbeatTime && (Date.now() - this.lastHeartbeatTime > 45000)) {
+    // 切换标签页刷盘时 (!isFlush) 判定心跳超时，用户主动切换触发的 flush 应当保留
+    if (!isFlush && this.lastHeartbeatTime && (Date.now() - this.lastHeartbeatTime > 45000)) {
       this.isUserActive = false;
       this.lastActiveTime = null;
       this.lastHeartbeatTime = null;
@@ -377,25 +487,29 @@ class WebsiteTimer {
       return;
     }
 
-    const tabTitle = activeTab.title || domain;
+    const rawTitle = activeTab.title || domain;
+    const tabTitle = String(rawTitle).trim().slice(0, 120);
     const now = Date.now();
     const startTime = this.lastActiveTime;
     const timeSpent = now - startTime;
-    const minThreshold = this.settings.minTimeThreshold || 5000;
+    // 切换标签页/窗口失焦时，>=1000ms 均入库避免丢失查阅碎片时长；常规心跳保存则遵从设置阈值
+    const threshold = isFlush ? 1000 : (this.settings.minTimeThreshold || 5000);
 
     // 🛡️ 强制防离线防休眠心跳保护：
     // 如果两次统计记录之间跨度超过 2 分钟 (120,000 ms)，说明中间电脑处于睡眠/关屏/后台挂起状态，
-    // 必须直接丢弃该段空转虚假时长，并将时间基准点重置为当前，防止将过夜休眠误算为网站使用时长！
+    // 必须直接丢弃该段空转虚假时长，重置连续专注计时基准，防止将过夜休眠误算为网站使用时长！
     if (timeSpent > 120000) {
+      this.continuousActiveTime = 0;
       this.lastActiveTime = now;
       return;
     }
 
-    if (timeSpent < minThreshold) {
+    if (timeSpent < threshold) {
       return;
     }
 
     this.lastActiveTime = now;
+    this.isSaving = true;
 
     return this.runInStorageQueue(async () => {
       try {
@@ -449,10 +563,12 @@ class WebsiteTimer {
           const timeString = new Date(now).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
           const lastEvent = dayData._timeline[dayData._timeline.length - 1];
 
+          const cleanUrl = activeTab.url ? String(activeTab.url).slice(0, 300) : '';
+
           if (lastEvent && lastEvent.domain === domain && (now - (lastEvent.timestamp || 0) < 120000)) {
             lastEvent.durationMs = (lastEvent.durationMs || 0) + durationMs;
             lastEvent.timestamp = now;
-            if (activeTab.url) lastEvent.url = activeTab.url;
+            if (cleanUrl) lastEvent.url = cleanUrl;
             if (tabTitle) lastEvent.title = tabTitle;
           } else {
             dayData._timeline.push({
@@ -460,7 +576,7 @@ class WebsiteTimer {
               time: timeString,
               timestamp: now,
               domain: domain,
-              url: activeTab.url,
+              url: cleanUrl,
               title: tabTitle,
               durationMs: durationMs,
               category: category
@@ -514,10 +630,12 @@ class WebsiteTimer {
           ? result[today]
           : {};
 
+        const cleanTitle = String(title || domain).trim().slice(0, 120);
+
         if (!todayData[domain] || typeof todayData[domain] !== 'object') {
           todayData[domain] = {
             timeSpent: 0,
-            lastTitle: title || domain,
+            lastTitle: cleanTitle,
             visits: 1,
             lastVisitTime: Date.now(),
             category: this.getDomainCategory(domain),
@@ -529,7 +647,7 @@ class WebsiteTimer {
             todayData[domain].visits = (todayData[domain].visits || 0) + 1;
             todayData[domain].lastVisitTime = Date.now();
           }
-          todayData[domain].lastTitle = title || domain;
+          todayData[domain].lastTitle = cleanTitle;
         }
 
         await chrome.storage.local.set({ [today]: todayData });
@@ -652,7 +770,10 @@ class WebsiteTimer {
       }
 
       chrome.action.setBadgeText({ text: text });
-      chrome.action.setBadgeBackgroundColor({ color: '#ff5722' });
+      // 如果当前正处于学术科研网站，Badge 高亮显示高贵的学术紫色 (#8b5cf6)；否则为活力橙 (#ff5722)
+      const currentCat = this.activeTabInfo?.domain ? this.getDomainCategory(this.activeTabInfo.domain) : 'other';
+      const badgeColor = (currentCat === 'academic') ? '#8b5cf6' : '#ff5722';
+      chrome.action.setBadgeBackgroundColor({ color: badgeColor });
     } catch (e) {
       // 忽略 Badge 更新异常
     }
@@ -688,6 +809,12 @@ class WebsiteTimer {
   async forceSave() {
     if (this.isUserActive && this.activeTabInfo && this.lastActiveTime && !this.settings.isPaused) {
       await this.saveTimeSpent();
+    }
+    // 检查专注钟休眠恢复后的过期状态
+    if (this.pomodoro && this.pomodoro.isRunning && !this.pomodoro.isPaused && this.pomodoro.endTime) {
+      if (Date.now() >= this.pomodoro.endTime) {
+        await this.handlePomodoroComplete();
+      }
     }
   }
 
@@ -816,6 +943,7 @@ setInterval(() => {
 
 chrome.runtime.onStartup.addListener(() => {
   console.log('网站使用时长统计器已启动');
+  websiteTimer.setupAlarms();
   websiteTimer.checkDailyRollover();
   websiteTimer.resetDailyData();
   websiteTimer.syncCurrentActiveTab();
@@ -823,6 +951,7 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('网站使用时长统计器已安装/重载');
+  websiteTimer.setupAlarms();
   websiteTimer.checkDailyRollover();
   websiteTimer.resetDailyData();
   websiteTimer.syncCurrentActiveTab();

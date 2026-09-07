@@ -1,0 +1,68 @@
+name: CI & Chrome Extension Packaging
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate JSON Files
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json is valid');"
+
+      - name: Syntax Check JavaScript
+        run: |
+          node -c background.js content.js popup/popup.js focus.js
+
+      - name: Audit CSP & Security
+        run: |
+          node -e "
+          const fs = require('fs');
+          const files = ['popup/popup.html', 'focus.html', 'popup/popup.js', 'focus.js', 'content.js', 'background.js'];
+          let hasViolation = false;
+          files.forEach(f => {
+            const content = fs.readFileSync(f, 'utf8');
+            const regex = /\bon[a-z]+\s*=\s*['\"][^'\"]*['\"]/gi;
+            const matches = content.match(regex);
+            if (matches) {
+              console.error('CSP violation in ' + f + ':', matches);
+              hasViolation = true;
+            }
+          });
+          if (hasViolation) process.exit(1);
+          console.log('100% CSP Compliant! No inline handlers found.');
+          "
+
+      - name: Package Extension Archive
+        run: |
+          mkdir -p dist
+          zip -r dist/website-timer-extension.zip \
+            manifest.json \
+            background.js \
+            content.js \
+            focus.html \
+            focus.css \
+            focus.js \
+            popup/ \
+            icons/ \
+            README.md \
+            LICENSE
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-timer-extension-build
+          path: dist/website-timer-extension.zip

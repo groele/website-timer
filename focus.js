@@ -119,6 +119,8 @@ class FocusPageManager {
           this.ambientSound.playRain();
         } else if (soundType === 'alpha') {
           this.ambientSound.playAlphaWave();
+        } else if (soundType === 'brown') {
+          this.ambientSound.playBrownNoise();
         } else {
           this.ambientSound.stop();
         }
@@ -137,7 +139,7 @@ class FocusPageManager {
 
     // 监听后台推送的状态变化
     chrome.storage.onChanged.addListener((changes) => {
-      if (changes.pomodoro_state) {
+      if (changes.pomodoro_state && changes.pomodoro_state.newValue) {
         this.syncPomodoroUI(changes.pomodoro_state.newValue);
       }
     });
@@ -286,6 +288,9 @@ class AmbientSoundGenerator {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.audioCtx = new AudioCtx();
     }
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume();
+    }
   }
 
   playRain() {
@@ -350,6 +355,42 @@ class AmbientSoundGenerator {
     this.noiseNode = { stop: () => { osc1.stop(); osc2.stop(); } };
     this.isPlaying = true;
     this.currentType = 'alpha';
+  }
+
+  playBrownNoise() {
+    this.stop();
+    this.initContext();
+    const bufferSize = this.audioCtx.sampleRate * 2;
+    const buffer = this.audioCtx.createBuffer(1, bufferSize, this.audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    let lastOut = 0.0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + (0.02 * white)) / 1.02;
+      lastOut = data[i];
+      data[i] *= 3.5;
+    }
+
+    const bufferSource = this.audioCtx.createBufferSource();
+    bufferSource.buffer = buffer;
+    bufferSource.loop = true;
+
+    const filter = this.audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(320, this.audioCtx.currentTime);
+
+    this.gainNode = this.audioCtx.createGain();
+    this.gainNode.gain.setValueAtTime(0.12, this.audioCtx.currentTime);
+
+    bufferSource.connect(filter);
+    filter.connect(this.gainNode);
+    this.gainNode.connect(this.audioCtx.destination);
+
+    bufferSource.start();
+    this.noiseNode = bufferSource;
+    this.isPlaying = true;
+    this.currentType = 'brown';
   }
 
   stop() {

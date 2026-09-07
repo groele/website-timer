@@ -16,6 +16,27 @@ class PopupManager {
     this.pomodoroState = null;
     this.pomoUiInterval = null;
 
+    this.posterTheme = 'cyber';
+    this.posterPeriod = 'today';
+    this.posterQuoteIndex = 0;
+    this.posterQuotes = [
+      { text: '“科研是一场马拉松，唯有沉心专注，方能登峰造极。”', author: '博士研读专注勉励' },
+      { text: '“凡事在成熟之前，都是极其困难的。”', author: '伊曼努尔·康德' },
+      { text: '“把简单的事情做到极致，就是独一无二的创新。”', author: '钱学森' },
+      { text: '“科学不仅是理性的冒险，更是一场需要耐心的修行。”', author: '理查德·费曼' },
+      { text: '“日拱一卒，功不唐捐；每日推进一点理论与代码。”', author: '治学勉励' },
+      { text: '“灵感通常在长久的静寂与极度专注中降临。”', author: '艾伦·图灵' },
+      { text: '“板凳要坐十年冷，文章不写一句空。”', author: '范文澜' },
+      { text: '“业精于勤，荒于嬉；行成于思，毁于随。”', author: '韩愈' },
+      { text: '“Deep work is the superpower of the 21st century.”', author: 'Cal Newport' },
+      { text: '“博观而约取，厚积而薄发。”', author: '苏轼' }
+    ];
+
+    this.heatmapMode = 'academic';
+    this.heatmapSpanWeeks = 26;
+    this.selectedHeatmapDate = null;
+    this.customInspectDate = null;
+
     this.init();
   }
 
@@ -57,13 +78,95 @@ class PopupManager {
     return `${year}-${month}-${day}`;
   }
 
+  isAcademicDomain(domain) {
+    if (!domain) return false;
+    const d = domain.toLowerCase();
+
+    if (this.settings?.customCategories && this.settings.customCategories[d]) {
+      return this.settings.customCategories[d] === 'academic';
+    }
+
+    if (this.dynamicAcademicDomains && this.dynamicAcademicDomains.has(d)) {
+      return true;
+    }
+
+    if (
+      /(\.edu|\.ac)(\.[a-z]{2,3})?$/i.test(d) ||
+      /\.(cas|cstnet)\.cn$/i.test(d) ||
+      /\.res\.in$/i.test(d) ||
+      /^(uni-|univ-)/i.test(d)
+    ) {
+      return true;
+    }
+
+    const academicPublishers = [
+      'nature.com', 'science.org', 'sciencemag.org', 'cell.com', 'thelancet.com', 'nejm.org',
+      'jamanetwork.com', 'bmj.com', 'pnas.org', 'plos.org', 'elifesciences.org', 'biomedcentral.com',
+      'sciencedirect.com', 'elsevier.com', 'springer.com', 'springeropen.com', 'link.springer.com',
+      'wiley.com', 'onlinelibrary.wiley.com', 'oup.com', 'academic.oup.com', 'cambridge.org',
+      'tandfonline.com', 'sagepub.com', 'emerald.com', 'degruyter.com', 'brill.com', 'karger.com',
+      'liebertpub.com', 'worldscientific.com', 'thieme-connect.com', 'thieme.com', 'portlandpress.com',
+      'edpsciences.org', 'mdpi.com', 'frontiersin.org', 'hindawi.com', 'benthamscience.com',
+      'royalsocietypublishing.org', 'annualreviews.org',
+      'ieee.org', 'ieeexplore.ieee.org', 'acm.org', 'dl.acm.org', 'iop.org', 'iopscience.iop.org',
+      'aps.org', 'journals.aps.org', 'acs.org', 'pubs.acs.org', 'rsc.org', 'pubs.rsc.org',
+      'aip.org', 'pubs.aip.org', 'siam.org', 'ams.org', 'opticaopen.org',
+      'arxiv.org', 'ar5iv.labs.arxiv.org', 'biorxiv.org', 'medrxiv.org', 'chemrxiv.org', 'ssrn.com',
+      'osf.io', 'researchsquare.com', 'techrxiv.org', 'preprints.org', 'zenodo.org', 'figshare.com',
+      'datadryad.org', 'hal.science', 'archives-ouvertes.fr', 'philarchive.org', 'socarxiv.org', 'lingbuzz.net',
+      'scholar.google.com', 'scholar.google.cn', 'ncbi.nlm.nih.gov', 'pubmed.gov', 'europepmc.org',
+      'semanticscholar.org', 'webofscience.com', 'clarivate.com', 'scopus.com', 'dimensions.ai',
+      'crossref.org', 'doaj.org', 'dblp.org', 'openalex.org', 'lens.org', 'scite.ai', 'connectedpapers.com',
+      'researchrabbit.ai', 'researchrabbitapp.com', 'litmaps.com', 'consensus.app', 'elicit.org', 'elicit.com',
+      'scispace.com', 'typeset.io', 'undermind.ai', 'researchgate.net', 'academia.edu', 'jstor.org',
+      'muse.jhu.edu', 'openreview.net', 'arxiv-vanity.com',
+      'cnki.net', 'cnki.com.cn', 'wanfangdata.com.cn', 'wanfangdata.com', 'cqvip.com', 'cqvip.net',
+      'chaoxing.com', 'duxiu.com', 'cas.cn', 'cas.ac.cn', 'nstl.gov.cn', 'sciencenet.cn', 'cspm.com.cn',
+      'cssci.nju.edu.cn', 'xueshu.baidu.com',
+      'neurips.cc', 'icml.cc', 'iclr.cc', 'cvpr.thecvf.com', 'aclweb.org', 'usenix.org', 'distill.pub',
+      'paperswithcode.com', 'wandb.ai', 'huggingface.co',
+      'overleaf.com', 'zotero.org', 'mendeley.com', 'mathpix.com', 'wolframalpha.com', 'chatpdf.com',
+      'notebooklm.google', 'notebooklm.google.com', 'deepl.com', 'quillbot.com', 'grammarly.com',
+      'chatgpt.com', 'openai.com', 'claude.ai', 'anthropic.com', 'deepseek.com', 'kimi.ai', 'moonshot.cn',
+      'perplexity.ai', 'poe.com', 'groq.com', 'openrouter.ai', 'doubao.com', 'yuanbao.tencent.com'
+    ];
+
+    return academicPublishers.some(p => d === p || d.endsWith('.' + p));
+  }
+
+  getDomainCategory(domain, data = null) {
+    if (this.settings?.customCategories?.[domain]) {
+      return this.settings.customCategories[domain];
+    }
+    if (data?.category && data.category !== 'other') {
+      return data.category;
+    }
+    if (this.isAcademicDomain(domain)) {
+      return 'academic';
+    }
+    return data?.category || 'other';
+  }
+
   bindDOM() {
     this.elements = {
       navBtns: document.querySelectorAll('.nav-btn'),
       tabContents: document.querySelectorAll('.tab-content'),
 
       smartInsightsText: document.getElementById('smartInsightsText'),
+      heatmapBox: document.getElementById('heatmapBox'),
       heatmapGrid: document.getElementById('heatmapGrid'),
+      heatmapModePills: document.querySelectorAll('.heatmap-mode-pill'),
+      heatmapSpanSelect: document.getElementById('heatmapSpanSelect'),
+      heatActiveDays: document.getElementById('heatActiveDays'),
+      heatAcademicTotal: document.getElementById('heatAcademicTotal'),
+      heatPeakDay: document.getElementById('heatPeakDay'),
+      heatStreak: document.getElementById('heatStreak'),
+      heatmapMonthAxis: document.getElementById('heatmapMonthAxis'),
+      heatmapScrollArea: document.getElementById('heatmapScrollArea'),
+      heatmapCellInspector: document.getElementById('heatmapCellInspector'),
+      heatmapLegend: document.getElementById('heatmapLegend'),
+      legendMinLabel: document.getElementById('legendMinLabel'),
+      legendMaxLabel: document.getElementById('legendMaxLabel'),
 
       periodBtns: document.querySelectorAll('.period-btn'),
       metricTotalTime: document.getElementById('metricTotalTime'),
@@ -97,12 +200,6 @@ class PopupManager {
       pomoStartBtn: document.getElementById('pomoStartBtn'),
       pomoFullscreenBtn: document.getElementById('pomoFullscreenBtn'),
       pomoResetBtn: document.getElementById('pomoResetBtn'),
-      pomoFocusOverlay: document.getElementById('pomoFocusOverlay'),
-      closeFocusOverlay: document.getElementById('closeFocusOverlay'),
-      overlayTimerDisplay: document.getElementById('overlayTimerDisplay'),
-      overlayStatusText: document.getElementById('overlayStatusText'),
-      overlayStartBtn: document.getElementById('overlayStartBtn'),
-      overlayResetBtn: document.getElementById('overlayResetBtn'),
       streakDaysVal: document.getElementById('streakDaysVal'),
       achievementBadges: document.getElementById('achievementBadges'),
 
@@ -130,6 +227,17 @@ class PopupManager {
       exportCsvBtn: document.getElementById('exportCsvBtn'),
       exportMdBtn: document.getElementById('exportMdBtn'),
       exportHtmlBtn: document.getElementById('exportHtmlBtn'),
+      copySummaryBtn: document.getElementById('copySummaryBtn'),
+      openSharePosterBtn: document.getElementById('openSharePosterBtn'),
+      exportPosterBtn: document.getElementById('exportPosterBtn'),
+      sharePosterModal: document.getElementById('sharePosterModal'),
+      closeSharePosterBtn: document.getElementById('closeSharePosterBtn'),
+      sharePosterCanvas: document.getElementById('sharePosterCanvas'),
+      posterPeriodSelect: document.getElementById('posterPeriodSelect'),
+      posterThemeSelect: document.getElementById('posterThemeSelect'),
+      posterNextQuoteBtn: document.getElementById('posterNextQuoteBtn'),
+      downloadPosterBtn: document.getElementById('downloadPosterBtn'),
+      copyPosterImgBtn: document.getElementById('copyPosterImgBtn'),
       importDataBtn: document.getElementById('importDataBtn'),
       purgeShortBtn: document.getElementById('purgeShortBtn'),
       importFileInput: document.getElementById('importFileInput'),
@@ -167,7 +275,6 @@ class PopupManager {
       storageUsedText: document.getElementById('storageUsedText'),
       storageSpanText: document.getElementById('storageSpanText'),
       storageUsageBar: document.getElementById('storageUsageBar'),
-      overlayQuoteText: document.getElementById('overlayQuoteText'),
       modalOverlay: document.getElementById('modalOverlay'),
       modalTitle: document.getElementById('modalTitle'),
       modalMessage: document.getElementById('modalMessage'),
@@ -192,9 +299,58 @@ class PopupManager {
         this.elements.periodBtns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.currentPeriod = btn.dataset.period;
+        this.customInspectDate = null;
+        this.selectedHeatmapDate = null;
+        this.resetHeatmapInspector();
+        const allCells = this.elements.heatmapGrid?.querySelectorAll('.heatmap-cell');
+        if (allCells) allCells.forEach(c => c.classList.remove('cell-active'));
         this.renderStatsTab();
       });
     });
+
+    // 浏览活跃热度矩阵模式切换 (科研 / 综合 / 专注度)
+    if (this.elements.heatmapModePills) {
+      this.elements.heatmapModePills.forEach(pill => {
+        pill.addEventListener('click', () => {
+          this.elements.heatmapModePills.forEach(p => p.classList.remove('active'));
+          pill.classList.add('active');
+          const mode = pill.dataset.heatMode || 'academic';
+          this.heatmapMode = mode;
+          if (this.elements.heatmapBox) {
+            this.elements.heatmapBox.dataset.heatMode = mode;
+          }
+          this.updateHeatmapLegend(mode);
+          this.renderHeatmap();
+        });
+      });
+    }
+
+    // 热度矩阵时间跨度选择 (16周 / 26周 / 52周)
+    if (this.elements.heatmapSpanSelect) {
+      this.elements.heatmapSpanSelect.addEventListener('change', (e) => {
+        this.heatmapSpanWeeks = parseInt(e.target.value, 10) || 26;
+        this.renderHeatmap();
+      });
+    }
+
+    // 探针点击下钻委托
+    if (this.elements.heatmapCellInspector) {
+      this.elements.heatmapCellInspector.addEventListener('click', (e) => {
+        const btn = e.target.closest('.heat-drill-btn');
+        if (btn && btn.dataset.date) {
+          this.inspectSpecificDate(btn.dataset.date);
+        }
+      });
+    }
+
+    // 鼠标移出热力图滚动区时恢复默认探针提示
+    if (this.elements.heatmapScrollArea) {
+      this.elements.heatmapScrollArea.addEventListener('mouseleave', () => {
+        if (!this.selectedHeatmapDate) {
+          this.resetHeatmapInspector();
+        }
+      });
+    }
 
     // 视图切换按钮 (排行榜 vs 时间轴)
     this.elements.viewBtns.forEach(btn => {
@@ -307,6 +463,53 @@ class PopupManager {
     if (this.elements.exportHtmlBtn) {
       this.elements.exportHtmlBtn.addEventListener('click', () => this.exportHTMLReport());
     }
+    if (this.elements.copySummaryBtn) {
+      this.elements.copySummaryBtn.addEventListener('click', () => this.copyDailyResearchSummary());
+    }
+    if (this.elements.openSharePosterBtn) {
+      this.elements.openSharePosterBtn.addEventListener('click', () => this.openSharePosterModal());
+    }
+    if (this.elements.exportPosterBtn) {
+      this.elements.exportPosterBtn.addEventListener('click', () => this.openSharePosterModal());
+    }
+    if (this.elements.closeSharePosterBtn) {
+      this.elements.closeSharePosterBtn.addEventListener('click', () => {
+        if (this.elements.sharePosterModal) this.elements.sharePosterModal.style.display = 'none';
+      });
+    }
+    if (this.elements.downloadPosterBtn) {
+      this.elements.downloadPosterBtn.addEventListener('click', () => this.downloadPosterImage());
+    }
+    if (this.elements.copyPosterImgBtn) {
+      this.elements.copyPosterImgBtn.addEventListener('click', () => this.copyPosterToClipboard());
+    }
+    if (this.elements.posterPeriodSelect) {
+      this.elements.posterPeriodSelect.addEventListener('change', (e) => {
+        this.posterPeriod = e.target.value;
+        this.renderSharePosterToCanvas(this.elements.sharePosterCanvas);
+      });
+    }
+    if (this.elements.posterThemeSelect) {
+      this.elements.posterThemeSelect.addEventListener('change', (e) => {
+        this.posterTheme = e.target.value;
+        this.renderSharePosterToCanvas(this.elements.sharePosterCanvas);
+        this.showToast('已切换战报主题 🎨', 'success');
+      });
+    }
+    if (this.elements.posterNextQuoteBtn) {
+      this.elements.posterNextQuoteBtn.addEventListener('click', () => {
+        this.posterQuoteIndex = (this.posterQuoteIndex + 1) % this.posterQuotes.length;
+        this.renderSharePosterToCanvas(this.elements.sharePosterCanvas);
+        this.showToast('已更换激励金句 ✨', 'success');
+      });
+    }
+    if (this.elements.sharePosterModal) {
+      this.elements.sharePosterModal.addEventListener('click', (e) => {
+        if (e.target === this.elements.sharePosterModal) {
+          this.elements.sharePosterModal.style.display = 'none';
+        }
+      });
+    }
     if (this.elements.saveDetailNoteBtn) {
       this.elements.saveDetailNoteBtn.addEventListener('click', () => this.saveSiteNote());
     }
@@ -335,26 +538,9 @@ class PopupManager {
         });
       });
     }
-    if (this.elements.closeFocusOverlay) {
-      this.elements.closeFocusOverlay.addEventListener('click', () => {
-        if (this.elements.pomoFocusOverlay) this.elements.pomoFocusOverlay.style.display = 'none';
-      });
-    }
-    if (this.elements.overlayStartBtn) {
-      this.elements.overlayStartBtn.addEventListener('click', () => {
-        this.togglePomodoro();
-      });
-    }
-    if (this.elements.overlayResetBtn) {
-      this.elements.overlayResetBtn.addEventListener('click', () => {
-        this.resetPomodoro();
-      });
-    }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (this.elements.pomoFocusOverlay && this.elements.pomoFocusOverlay.style.display === 'flex') {
-          this.elements.pomoFocusOverlay.style.display = 'none';
-        } else if (this.elements.domainDetailModal && this.elements.domainDetailModal.style.display === 'flex') {
+        if (this.elements.domainDetailModal && this.elements.domainDetailModal.style.display === 'flex') {
           this.elements.domainDetailModal.style.display = 'none';
         } else if (this.elements.modalOverlay && this.elements.modalOverlay.style.display === 'flex') {
           this.elements.modalOverlay.style.display = 'none';
@@ -460,10 +646,15 @@ class PopupManager {
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local') {
-        if (changes.pomodoro_state) {
+        if (changes.pomodoro_state && changes.pomodoro_state.newValue) {
           this.syncPomodoroUI(changes.pomodoro_state.newValue);
-        } else {
-          this.loadAllData();
+        }
+        const hasDataChanges = Object.keys(changes).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k) || k === 'timer_settings');
+        if (hasDataChanges) {
+          if (this._reloadDebounce) clearTimeout(this._reloadDebounce);
+          this._reloadDebounce = setTimeout(() => {
+            this.loadAllData();
+          }, 250);
         }
       }
     });
@@ -475,6 +666,9 @@ class PopupManager {
         }
         if (this.elements.modalOverlay && this.elements.modalOverlay.style.display !== 'none') {
           this.elements.modalOverlay.style.display = 'none';
+        }
+        if (this.elements.sharePosterModal && this.elements.sharePosterModal.style.display !== 'none') {
+          this.elements.sharePosterModal.style.display = 'none';
         }
       }
     });
@@ -499,6 +693,12 @@ class PopupManager {
       };
 
       this.settings = { ...defaultSettings, ...(res.timer_settings || {}) };
+      const dynRes = await chrome.storage.local.get(['timer_dynamic_academic_domains']);
+      if (Array.isArray(dynRes.timer_dynamic_academic_domains)) {
+        this.dynamicAcademicDomains = new Set(dynRes.timer_dynamic_academic_domains);
+      } else {
+        this.dynamicAcademicDomains = new Set();
+      }
       this.applySettingsToUI();
     } catch (e) {
       console.error('加载设置失败:', e);
@@ -561,6 +761,10 @@ class PopupManager {
       this.renderStreakAndAchievements();
       this.renderStorageHealth();
       this.updateLastUpdateTime();
+
+      if (this.currentInspectingDomain && this.elements.domainDetailModal && this.elements.domainDetailModal.style.display === 'flex') {
+        this.renderDetailTimeline(this.currentInspectingDomain);
+      }
     } catch (e) {
       console.error('加载数据失败:', e);
     }
@@ -615,7 +819,7 @@ class PopupManager {
       if (dayObj && typeof dayObj === 'object') {
         Object.entries(dayObj).forEach(([domain, data]) => {
           if (domain !== '_timeline' && data && typeof data === 'object') {
-            const cat = data.category || (this.settings.customCategories?.[domain]);
+            const cat = this.getDomainCategory(domain, data);
             if (cat === 'academic') {
               academicMs += (data.timeSpent || 0);
             }
@@ -632,21 +836,28 @@ class PopupManager {
     this.elements.weeklyGoalProgressBar.style.width = `${pct}%`;
   }
 
-  getProcessedPeriodData() {
+  getProcessedPeriodData(customPeriod = null) {
+    const period = customPeriod || this.currentPeriod;
     const allDates = Object.keys(this.rawData).sort();
     const todayKey = this.getTodayKey();
     let dates = [];
 
-    if (this.currentPeriod === 'today') {
+    if (period === 'custom' && this.customInspectDate) {
+      dates = [this.customInspectDate];
+    } else if (period && /^\d{4}-\d{2}-\d{2}$/.test(period)) {
+      dates = [period];
+    } else if (period === 'today') {
       dates = [todayKey];
-    } else if (this.currentPeriod === 'yesterday') {
+    } else if (period === 'yesterday') {
       dates = [this.getDateKeyOffset(1)];
-    } else if (this.currentPeriod === 'week') {
+    } else if (period === 'week') {
       for (let i = 6; i >= 0; i--) dates.push(this.getDateKeyOffset(i));
-    } else if (this.currentPeriod === 'month') {
+    } else if (period === 'month') {
       for (let i = 29; i >= 0; i--) dates.push(this.getDateKeyOffset(i));
-    } else if (this.currentPeriod === 'all') {
+    } else if (period === 'all') {
       dates = allDates.length > 0 ? allDates : [todayKey];
+    } else {
+      dates = [todayKey];
     }
 
     const aggregatedDomains = {};
@@ -661,7 +872,7 @@ class PopupManager {
 
         const timeSpent = data.timeSpent || 0;
         const visits = data.visits || 0;
-        const category = this.settings.customCategories?.[domain] || data.category || 'other';
+        const category = this.getDomainCategory(domain, data);
 
         dayTotal += timeSpent;
 
@@ -693,7 +904,12 @@ class PopupManager {
       };
     });
 
-    return { dates, aggregatedDomains, periodData };
+    let totalMs = 0;
+    Object.values(aggregatedDomains).forEach(d => {
+      totalMs += (d.timeSpent || 0);
+    });
+
+    return { dates, aggregatedDomains, periodData, totalMs };
   }
 
   formatTimestampDate(ts) {
@@ -827,41 +1043,326 @@ class PopupManager {
   }
 
   renderHeatmap() {
+    if (!this.elements.heatmapGrid) return;
     const grid = this.elements.heatmapGrid;
     grid.innerHTML = '';
 
-    const daysCount = 70;
-    const heatData = [];
-    let maxMs = 1;
-
-    for (let i = daysCount - 1; i >= 0; i--) {
-      const dKey = this.getDateKeyOffset(i);
-      const dayObj = this.rawData[dKey] || {};
-      let totalMs = 0;
-      Object.entries(dayObj).forEach(([k, v]) => {
-        if (k !== '_timeline') totalMs += (v.timeSpent || 0);
-      });
-      heatData.push({ dKey, totalMs });
+    if (this.elements.heatmapMonthAxis) {
+      this.elements.heatmapMonthAxis.innerHTML = '';
     }
 
-    heatData.forEach(({ dKey, totalMs }) => {
-      const cell = document.createElement('div');
-      cell.className = 'heatmap-cell';
+    const mode = this.heatmapMode || 'academic';
+    const numWeeks = this.heatmapSpanWeeks || 26;
+    const today = new Date();
+    // Monday is 0, Tuesday is 1, ..., Sunday is 6
+    const todayIso = (today.getDay() + 6) % 7;
 
-      let level = 0;
-      const mins = Math.round(totalMs / 60000);
+    // Start date is Monday of the week that was (numWeeks - 1) weeks ago
+    const daysSinceStartMonday = (numWeeks - 1) * 7 + todayIso;
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - daysSinceStartMonday);
+    startDate.setHours(0, 0, 0, 0);
 
-      if (mins > 0) {
-        if (mins < 30) level = 1;        // 1 - 30 分钟：浅亮
-        else if (mins < 120) level = 2;  // 30分钟 - 2小时：中度亮
-        else if (mins < 240) level = 3;  // 2 - 4 小时：高亮
-        else level = 4;                  // > 4 小时：满亮
+    const todayKey = this.getTodayKey();
+    const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+    const weekdayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+    let activeDaysCount = 0;
+    let totalAcademicMs = 0;
+    let peakDayMs = 0;
+    let lastMonth = -1;
+    let lastLabelWeek = -3;
+
+    const totalWidthPx = numWeeks * 14;
+    grid.style.width = `${totalWidthPx}px`;
+    if (this.elements.heatmapMonthAxis) {
+      this.elements.heatmapMonthAxis.style.width = `${totalWidthPx}px`;
+    }
+
+    const cellsData = [];
+
+    for (let w = 0; w < numWeeks; w++) {
+      let weekTransitionMonth = -1;
+
+      for (let d = 0; d < 7; d++) {
+        const cellDate = new Date(startDate);
+        cellDate.setDate(startDate.getDate() + (w * 7 + d));
+
+        const y = cellDate.getFullYear();
+        const m = String(cellDate.getMonth() + 1).padStart(2, '0');
+        const dayNum = String(cellDate.getDate()).padStart(2, '0');
+        const dKey = `${y}-${m}-${dayNum}`;
+
+        const isFuture = (w === numWeeks - 1 && d > todayIso) || cellDate > today;
+        const isToday = dKey === todayKey;
+
+        const curMonth = cellDate.getMonth();
+        if ((d === 0 || cellDate.getDate() === 1) && curMonth !== lastMonth && (w - lastLabelWeek) >= 3) {
+          weekTransitionMonth = curMonth;
+          lastMonth = curMonth;
+          lastLabelWeek = w;
+        }
+
+        if (isFuture) {
+          cellsData.push({
+            dKey,
+            cellDate,
+            isFuture: true,
+            isToday: false,
+            weekdayName: weekdayNames[d],
+            totalMs: 0,
+            academicMs: 0,
+            focusScore: 0,
+            level: 0
+          });
+          continue;
+        }
+
+        const dayObj = this.rawData[dKey] || {};
+        let dayTotalMs = 0;
+        let dayAcademicMs = 0;
+        let dayProductiveMs = 0;
+        let dayNeutralMs = 0;
+
+        Object.entries(dayObj).forEach(([domain, data]) => {
+          if (domain === '_timeline' || !data || typeof data !== 'object') return;
+          const spent = data.timeSpent || 0;
+          dayTotalMs += spent;
+
+          const cat = this.getDomainCategory(domain, data);
+          if (cat === 'academic') {
+            dayAcademicMs += spent;
+            dayProductiveMs += spent;
+          } else if (cat === 'work') {
+            dayProductiveMs += spent;
+          } else if (cat === 'news' || cat === 'other') {
+            dayNeutralMs += spent;
+          }
+        });
+
+        if (dayTotalMs > 0) activeDaysCount++;
+        totalAcademicMs += dayAcademicMs;
+
+        const compareMs = (mode === 'academic') ? dayAcademicMs : dayTotalMs;
+        if (compareMs > peakDayMs) peakDayMs = compareMs;
+
+        let score = 0;
+        if (dayTotalMs > 0) {
+          score = Math.min(100, Math.max(0, Math.round(((dayProductiveMs + dayNeutralMs * 0.5) / dayTotalMs) * 100)));
+        }
+
+        let level = 0;
+        if (mode === 'academic') {
+          const acadMins = Math.round(dayAcademicMs / 60000);
+          if (acadMins > 0) {
+            if (acadMins < 30) level = 1;
+            else if (acadMins < 120) level = 2;
+            else if (acadMins < 240) level = 3;
+            else level = 4;
+          }
+        } else if (mode === 'total') {
+          const totMins = Math.round(dayTotalMs / 60000);
+          if (totMins > 0) {
+            if (totMins < 60) level = 1;
+            else if (totMins < 180) level = 2;
+            else if (totMins < 360) level = 3;
+            else level = 4;
+          }
+        } else if (mode === 'score') {
+          if (dayTotalMs > 0) {
+            if (score < 50) level = 1;
+            else if (score < 70) level = 2;
+            else if (score < 85) level = 3;
+            else level = 4;
+          }
+        }
+
+        cellsData.push({
+          dKey,
+          cellDate,
+          isFuture: false,
+          isToday,
+          weekdayName: weekdayNames[d],
+          totalMs: dayTotalMs,
+          academicMs: dayAcademicMs,
+          focusScore: score,
+          level
+        });
       }
 
-      cell.classList.add(`sq-${level}`);
-      cell.title = totalMs > 0 ? `${dKey}: 浏览 ${this.formatDuration(totalMs)}` : `${dKey}: 0 分钟 (未打卡)`;
+      if (weekTransitionMonth !== -1 && this.elements.heatmapMonthAxis) {
+        const monthLabel = document.createElement('span');
+        monthLabel.className = 'heatmap-month-label';
+        monthLabel.style.left = `${w * 14}px`;
+        monthLabel.textContent = monthNames[weekTransitionMonth];
+        this.elements.heatmapMonthAxis.appendChild(monthLabel);
+      }
+    }
+
+    // 统计条指标更新
+    if (this.elements.heatActiveDays) {
+      this.elements.heatActiveDays.textContent = `${activeDaysCount}天`;
+    }
+    if (this.elements.heatAcademicTotal) {
+      this.elements.heatAcademicTotal.textContent = `${(totalAcademicMs / 3600000).toFixed(1)}h`;
+    }
+    if (this.elements.heatPeakDay) {
+      this.elements.heatPeakDay.textContent = `${(peakDayMs / 3600000).toFixed(1)}h`;
+    }
+
+    // 计算当前连续活跃天数
+    let streakDays = 0;
+    let checkOffset = 0;
+    const todayObj = this.rawData[todayKey];
+    let todaySpent = 0;
+    if (todayObj) {
+      Object.entries(todayObj).forEach(([k, v]) => {
+        if (k !== '_timeline' && v) todaySpent += (v.timeSpent || 0);
+      });
+    }
+    if (todaySpent === 0) checkOffset = 1;
+
+    for (let i = checkOffset; i < 365; i++) {
+      const dk = this.getDateKeyOffset(i);
+      const dayObj = this.rawData[dk];
+      let dayTotal = 0;
+      if (dayObj) {
+        Object.entries(dayObj).forEach(([k, v]) => {
+          if (k !== '_timeline' && v) dayTotal += (v.timeSpent || 0);
+        });
+      }
+      if (dayTotal > 0) {
+        streakDays++;
+      } else {
+        break;
+      }
+    }
+    if (this.elements.heatStreak) {
+      this.elements.heatStreak.textContent = `${streakDays}天`;
+    }
+
+    // 渲染单元格
+    cellsData.forEach(info => {
+      const cell = document.createElement('div');
+      cell.className = 'heatmap-cell';
+      cell.dataset.date = info.dKey;
+
+      if (info.isFuture) {
+        cell.classList.add('cell-future');
+        cell.title = `${info.dKey} (未到达)`;
+      } else {
+        cell.classList.add(`sq-${info.level}`);
+        if (info.isToday) cell.classList.add('cell-today');
+        if (this.selectedHeatmapDate === info.dKey) cell.classList.add('cell-active');
+
+        // 统一悬浮探针与点击交互
+        cell.addEventListener('mouseenter', () => {
+          this.showHeatmapInspector(info);
+        });
+
+        cell.addEventListener('click', () => {
+          this.selectHeatmapCell(info.dKey, cell, info);
+        });
+      }
+
       grid.appendChild(cell);
     });
+
+    this.updateHeatmapLegend(mode);
+
+    // 自动平滑平移至最右侧 (当周今日所在列)
+    if (this.elements.heatmapScrollArea) {
+      requestAnimationFrame(() => {
+        this.elements.heatmapScrollArea.scrollLeft = this.elements.heatmapScrollArea.scrollWidth;
+      });
+    }
+  }
+
+  showHeatmapInspector(info) {
+    if (!this.elements.heatmapCellInspector) return;
+
+    const mode = this.heatmapMode || 'academic';
+    let detailStr = '';
+
+    if (info.totalMs === 0) {
+      detailStr = `<span style="color:var(--text-muted)">0 分钟 (未打卡)</span>`;
+    } else if (mode === 'academic') {
+      detailStr = `🎓 科研 <b>${this.formatDuration(info.academicMs)}</b> / 全天 ${this.formatDuration(info.totalMs)} <span style="opacity:0.8">(专注度 ${info.focusScore}分)</span>`;
+    } else if (mode === 'total') {
+      detailStr = `⏱️ 全天 <b>${this.formatDuration(info.totalMs)}</b> (🎓 科研 ${this.formatDuration(info.academicMs)})`;
+    } else {
+      detailStr = `🎯 专注度 <b>${info.focusScore}分</b> (🎓 ${this.formatDuration(info.academicMs)} / ⏱️ ${this.formatDuration(info.totalMs)})`;
+    }
+
+    const drillBtn = info.totalMs > 0
+      ? `<button class="heat-drill-btn" data-date="${info.dKey}" title="下钻查看该日的详细网站耗时与时间轴">下钻 ➔</button>`
+      : '';
+
+    this.elements.heatmapCellInspector.innerHTML = `
+      <span>📅 <b>${info.dKey}</b> (${info.weekdayName}): ${detailStr}</span> ${drillBtn}
+    `;
+  }
+
+  resetHeatmapInspector() {
+    if (!this.elements.heatmapCellInspector) return;
+    if (this.selectedHeatmapDate) return;
+    this.elements.heatmapCellInspector.innerHTML = `
+      <span class="inspector-hint">💡 悬停格子查看详情，点击下钻该日数据</span>
+    `;
+  }
+
+  selectHeatmapCell(dKey, cellElement, info) {
+    this.selectedHeatmapDate = dKey;
+    const allCells = this.elements.heatmapGrid?.querySelectorAll('.heatmap-cell');
+    if (allCells) allCells.forEach(c => c.classList.remove('cell-active'));
+    if (cellElement) cellElement.classList.add('cell-active');
+
+    this.showHeatmapInspector(info);
+    this.inspectSpecificDate(dKey);
+  }
+
+  updateHeatmapLegend(mode) {
+    if (!this.elements.legendMinLabel || !this.elements.legendMaxLabel) return;
+    if (mode === 'academic') {
+      this.elements.legendMinLabel.textContent = '0m';
+      this.elements.legendMaxLabel.textContent = '4h+';
+    } else if (mode === 'total') {
+      this.elements.legendMinLabel.textContent = '0m';
+      this.elements.legendMaxLabel.textContent = '6h+';
+    } else if (mode === 'score') {
+      this.elements.legendMinLabel.textContent = '<50分';
+      this.elements.legendMaxLabel.textContent = '85分+';
+    }
+  }
+
+  inspectSpecificDate(dKey) {
+    if (!dKey) return;
+    this.customInspectDate = dKey;
+    this.currentPeriod = 'custom';
+    this.selectedHeatmapDate = dKey;
+
+    const allCells = this.elements.heatmapGrid?.querySelectorAll('.heatmap-cell');
+    if (allCells) {
+      allCells.forEach(c => {
+        if (c.dataset.date === dKey) {
+          c.classList.add('cell-active');
+        } else {
+          c.classList.remove('cell-active');
+        }
+      });
+    }
+
+    if (this.elements.periodBtns) {
+      this.elements.periodBtns.forEach(b => b.classList.remove('active'));
+    }
+
+    const statsNavBtn = document.querySelector('.nav-btn[data-tab="statsTab"]');
+    if (statsNavBtn && !statsNavBtn.classList.contains('active')) {
+      statsNavBtn.click();
+    }
+
+    this.renderStatsTab();
+    this.showToast(`🔍 已锁定查看 ${dKey} 历史统计与时间轴`, 'info');
   }
 
   renderStreakAndAchievements() {
@@ -1126,6 +1627,17 @@ class PopupManager {
     const height = 120;
     const padding = 20;
 
+    // 绘制底部水平基准轴线
+    const baseline = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    baseline.setAttribute('x1', padding);
+    baseline.setAttribute('y1', height - padding);
+    baseline.setAttribute('x2', width - padding);
+    baseline.setAttribute('y2', height - padding);
+    baseline.setAttribute('stroke', 'var(--card-border)');
+    baseline.setAttribute('stroke-width', '1');
+    baseline.setAttribute('stroke-dasharray', '2,2');
+    svg.appendChild(baseline);
+
     let maxMinutes = 1;
     entries.forEach(([, val]) => {
       const mins = Math.ceil(val.totalTime / 60000);
@@ -1155,6 +1667,31 @@ class PopupManager {
 
       svg.appendChild(rect);
     });
+
+    // 绘制首尾日期刻度
+    if (entries.length > 0) {
+      const firstDate = entries[0][0].slice(5);
+      const lastDate = entries[entries.length - 1][0].slice(5);
+      
+      const startText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      startText.setAttribute('x', padding);
+      startText.setAttribute('y', height - 4);
+      startText.setAttribute('font-size', '9');
+      startText.setAttribute('fill', 'var(--text-muted)');
+      startText.textContent = firstDate;
+      svg.appendChild(startText);
+
+      if (entries.length > 1) {
+        const endText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        endText.setAttribute('x', width - padding);
+        endText.setAttribute('y', height - 4);
+        endText.setAttribute('text-anchor', 'end');
+        endText.setAttribute('font-size', '9');
+        endText.setAttribute('fill', 'var(--text-muted)');
+        endText.textContent = (entries[entries.length - 1][0] === this.getTodayKey()) ? '今日' : lastDate;
+        svg.appendChild(endText);
+      }
+    }
   }
 
   drawHourlyChart(svg, aggregatedDomains) {
@@ -1178,6 +1715,17 @@ class PopupManager {
     const padding = 20;
     let maxMs = 1;
     totalHourly.forEach(v => { if (v > maxMs) maxMs = v; });
+
+    // 绘制底部水平基准轴线
+    const baseline = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    baseline.setAttribute('x1', padding);
+    baseline.setAttribute('y1', height - padding);
+    baseline.setAttribute('x2', width - padding);
+    baseline.setAttribute('y2', height - padding);
+    baseline.setAttribute('stroke', 'var(--card-border)');
+    baseline.setAttribute('stroke-width', '1');
+    baseline.setAttribute('stroke-dasharray', '2,2');
+    svg.appendChild(baseline);
 
     const barW = Math.floor((width - padding * 2) / 24) - 2;
 
@@ -1231,6 +1779,21 @@ class PopupManager {
       hitRect.appendChild(title);
 
       svg.appendChild(hitRect);
+    });
+
+    // 绘制 24 小时刻度文字 (00:00, 06:00, 12:00, 18:00, 24:00)
+    const tickHours = [0, 6, 12, 18, 23];
+    const tickLabels = ['00:00', '06:00', '12:00', '18:00', '24:00'];
+    tickHours.forEach((th, idx) => {
+      const tx = padding + (th / 23) * (width - padding * 2);
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', tx);
+      text.setAttribute('y', height - 4);
+      text.setAttribute('font-size', '9');
+      text.setAttribute('fill', 'var(--text-muted)');
+      text.setAttribute('text-anchor', idx === 0 ? 'start' : (idx === tickHours.length - 1 ? 'end' : 'middle'));
+      text.textContent = tickLabels[idx];
+      svg.appendChild(text);
     });
   }
 
@@ -1413,7 +1976,7 @@ class PopupManager {
 
       const pct = totalMs > 0 ? ((item.timeSpent / totalMs) * 100).toFixed(1) : '0';
       const durationStr = this.formatDuration(item.timeSpent);
-      const faviconUrl = `https://www.google.com/s2/favicons?domain=${item.domain}&sz=32`;
+      const faviconUrl = this.getFaviconUrl(item.domain);
       const initialLetter = item.domain.charAt(0).toUpperCase();
 
       const catClass = item.category === 'academic' ? 'cat-academic' : '';
@@ -1426,15 +1989,15 @@ class PopupManager {
         <div class="website-item" data-domain-detail="${item.domain}">
           ${rankHtml}
           <div class="site-icon-wrapper">
-            <img src="${faviconUrl}" alt="${safeDomain}" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
-            <span style="display:none">${initialLetter}</span>
+            <img src="${faviconUrl}" alt="${safeDomain}" class="site-favicon">
+            <span class="site-fallback-icon" style="display:none">${initialLetter}</span>
           </div>
 
           <div class="site-body">
             <div class="site-title-row">
               <div style="display:flex; align-items:center; gap:4px; min-width:0; flex:1;">
                 <span class="site-name-text truncate" title="${safeDomain}">${safeDomain}</span>
-                <a href="https://${safeDomain}" target="_blank" class="site-direct-link" title="在新标签页中打开 ${safeDomain}" onclick="event.stopPropagation(); chrome.tabs.create({ url: 'https://${safeDomain}' }); return false;">↗</a>
+                <a href="https://${safeDomain}" target="_blank" class="site-direct-link" title="在新标签页中打开 ${safeDomain}" data-direct-domain="${safeDomain}">↗</a>
               </div>
               <span class="site-time-text">${durationStr}</span>
             </div>
@@ -1452,13 +2015,45 @@ class PopupManager {
             </div>
           </div>
 
-          <div class="hover-actions" onclick="event.stopPropagation();">
+          <div class="hover-actions">
             <button class="hover-btn" title="一键设为30分钟限制" data-quick-limit="${item.domain}">🛑 30m</button>
             <button class="hover-btn" title="一键加入黑名单" data-quick-black="${item.domain}">🛡️ 屏蔽</button>
           </div>
         </div>
       `;
     }).join('');
+
+    container.querySelectorAll('.site-favicon').forEach(img => {
+      img.addEventListener('error', () => {
+        if (!img.dataset.fallbackTried) {
+          img.dataset.fallbackTried = '1';
+          const domain = img.alt;
+          img.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`;
+        } else {
+          img.style.display = 'none';
+          if (img.nextElementSibling) {
+            img.nextElementSibling.style.display = 'inline-block';
+          }
+        }
+      });
+    });
+
+    container.querySelectorAll('.site-direct-link').forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const domain = link.dataset.directDomain;
+        if (domain) {
+          chrome.tabs.create({ url: `https://${domain}` });
+        }
+      });
+    });
+
+    container.querySelectorAll('.hover-actions').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+    });
 
     container.querySelectorAll('[data-domain-detail]').forEach(el => {
       el.addEventListener('click', () => {
@@ -1647,6 +2242,9 @@ class PopupManager {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
 
       const playNote = (freq, startTime, duration) => {
         const osc = ctx.createOscillator();
@@ -1705,9 +2303,6 @@ class PopupManager {
     this.elements.pomoStartBtn.textContent = btnMsg;
     this.elements.pomoStatusText.textContent = statusMsg;
 
-    if (this.elements.overlayStartBtn) this.elements.overlayStartBtn.textContent = btnMsg;
-    if (this.elements.overlayStatusText) this.elements.overlayStatusText.textContent = statusMsg;
-
     this.updatePomoDisplay();
   }
 
@@ -1737,9 +2332,6 @@ class PopupManager {
     const secs = secondsLeft % 60;
     const str = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     this.elements.pomoTimerDisplay.textContent = str;
-    if (this.elements.overlayTimerDisplay) {
-      this.elements.overlayTimerDisplay.textContent = str;
-    }
   }
 
   setPomodoroPreset(mins) {
@@ -1902,42 +2494,6 @@ class PopupManager {
     });
   }
 
-  async purgeShortVisits() {
-    try {
-      let purgedCount = 0;
-      const res = await chrome.storage.local.get(null);
-      const dateKeys = Object.keys(res).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
-
-      for (const dKey of dateKeys) {
-        const dayData = res[dKey] || {};
-        const cleaned = {};
-        let modified = false;
-
-        Object.entries(dayData).forEach(([domain, data]) => {
-          if (domain === '_timeline') {
-            cleaned._timeline = data;
-            return;
-          }
-          if (data.timeSpent >= 10000) {
-            cleaned[domain] = data;
-          } else {
-            purgedCount++;
-            modified = true;
-          }
-        });
-
-        if (modified) {
-          await chrome.storage.local.set({ [dKey]: cleaned });
-        }
-      }
-
-      await this.loadAllData();
-      this.showToast(`已清理 ${purgedCount} 条微小测试记录！`, 'success');
-    } catch (e) {
-      this.showToast('清理失败', 'error');
-    }
-  }
-
   async exportJSONData() {
     try {
       const res = await chrome.storage.local.get(null);
@@ -2025,6 +2581,482 @@ class PopupManager {
     link.click();
     link.remove();
     this.showToast(`单站 ${domain} 7天历史 CSV 报表导出成功！`, 'success');
+  }
+
+  // 📋 一键提取格式化今日学术科研与工作日报并复制到系统剪贴板 (便于微信/飞书/Slack团队汇报)
+  async copyDailyResearchSummary() {
+    try {
+      const todayKey = this.getTodayKey();
+      const todayObj = this.rawData[todayKey] || {};
+      const domains = [];
+      let totalMs = 0;
+      let academicMs = 0;
+      let workMs = 0;
+
+      Object.entries(todayObj).forEach(([domain, data]) => {
+        if (domain === '_timeline') return;
+        const spent = data.timeSpent || 0;
+        const cat = this.settings.customCategories?.[domain] || data.category || 'other';
+        totalMs += spent;
+        if (cat === 'academic') academicMs += spent;
+        else if (cat === 'work') workMs += spent;
+        domains.push({ domain, timeSpent: spent, visits: data.visits || 1, category: cat });
+      });
+
+      if (totalMs === 0) {
+        this.showToast('今日暂无浏览数据可生成科研日报', 'error');
+        return;
+      }
+
+      domains.sort((a, b) => b.timeSpent - a.timeSpent);
+      const acadRatio = ((academicMs / totalMs) * 100).toFixed(1);
+      const streak = this.elements.streakDaysVal ? this.elements.streakDaysVal.textContent : 1;
+      const score = this.elements.metricFocusScore ? this.elements.metricFocusScore.textContent : '100分';
+      const scoreRating = this.elements.metricScoreRating ? this.elements.metricScoreRating.textContent : '科研专注';
+
+      let text = `🎓【今日科研与工作简报】(${todayKey})\n`;
+      text += `• 总体浏览时长：${this.formatDuration(totalMs)}\n`;
+      text += `• 🎓学术科研时长：${this.formatDuration(academicMs)} (占比 ${acadRatio}%)\n`;
+      text += `• 💻工作学习时长：${this.formatDuration(workMs)}\n`;
+      text += `• 🎯专注评分：${score} (${scoreRating})\n`;
+      text += `• 🔥连续专注打卡：${streak} 天\n\n`;
+      text += `🏆 核心投入网站 Top 5：\n`;
+
+      const siteNotes = this.settings.siteNotes || {};
+      domains.slice(0, 5).forEach((item, index) => {
+        const note = siteNotes[item.domain] ? ` [${siteNotes[item.domain]}]` : '';
+        text += `  ${index + 1}. ${item.domain} (${this.formatDuration(item.timeSpent)}, ${item.visits}次)${note}\n`;
+      });
+
+      text += `\n-- 来自 [网站使用时长统计器 博士科研版]`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        this.showToast('📋 今日科研日报已复制到剪贴板！可直接粘贴至周报/群聊', 'success');
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        this.showToast('📋 今日科研日报已复制到剪贴板！', 'success');
+      }
+    } catch (e) {
+      this.showToast('复制科研日报失败', 'error');
+    }
+  }
+
+  openSharePosterModal() {
+    const modal = this.elements.sharePosterModal;
+    const canvas = this.elements.sharePosterCanvas;
+    if (!modal || !canvas) return;
+
+    this.posterPeriod = this.currentPeriod;
+    if (this.elements.posterPeriodSelect) {
+      this.elements.posterPeriodSelect.value = this.posterPeriod;
+    }
+    if (this.elements.posterThemeSelect) {
+      this.elements.posterThemeSelect.value = this.posterTheme || 'cyber';
+    }
+
+    this.renderSharePosterToCanvas(canvas);
+    modal.style.display = 'flex';
+  }
+
+  downloadPosterImage() {
+    const canvas = this.elements.sharePosterCanvas;
+    if (!canvas) return;
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      const pTag = this.posterPeriod || 'today';
+      link.download = `website-timer-${pTag}-${this.getTodayKey()}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      this.showToast('📸 高清打卡战报图片已下载！', 'success');
+    } catch (e) {
+      this.showToast('下载图片失败', 'error');
+    }
+  }
+
+  copyPosterToClipboard() {
+    const canvas = this.elements.sharePosterCanvas;
+    if (!canvas) return;
+    try {
+      canvas.toBlob(async (blob) => {
+        if (!blob) {
+          this.downloadPosterImage();
+          return;
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.write) {
+            await navigator.clipboard.write([
+              new ClipboardItem({ 'image/png': blob })
+            ]);
+            this.showToast('📋 战报海报图片已复制到剪贴板！可直接粘贴至微信/飞书', 'success');
+          } else {
+            this.downloadPosterImage();
+          }
+        } catch (err) {
+          this.downloadPosterImage();
+        }
+      }, 'image/png');
+    } catch (e) {
+      this.downloadPosterImage();
+    }
+  }
+
+  renderSharePosterToCanvas(canvas) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const width = 750;
+    const height = 1080;
+    canvas.width = width;
+    canvas.height = height;
+
+    const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif';
+
+    const activePeriod = this.posterPeriod || this.currentPeriod;
+    const { aggregatedDomains, totalMs } = this.getProcessedPeriodData(activePeriod);
+    const domainList = Object.values(aggregatedDomains);
+    domainList.sort((a, b) => b.timeSpent - a.timeSpent);
+
+    let academicMs = 0;
+    domainList.forEach(d => {
+      const cat = this.settings.customCategories?.[d.domain] || d.category || 'other';
+      if (cat === 'academic') academicMs += d.timeSpent;
+    });
+
+    const acadRatio = totalMs > 0 ? ((academicMs / totalMs) * 100).toFixed(1) : '0';
+    const streak = this.elements.streakDaysVal ? this.elements.streakDaysVal.textContent : 1;
+    const scoreText = this.elements.metricFocusScore ? this.elements.metricFocusScore.textContent : '100分';
+    const scoreRating = this.elements.metricScoreRating ? this.elements.metricScoreRating.textContent : '科研专注';
+
+    // 学术荣誉称号评定
+    const academicHoursNum = academicMs / 3600000;
+    let honorBadge = '🌱 启航研习';
+    if (academicHoursNum >= 6) {
+      honorBadge = '🌟 泰山北斗 · 宗师学者';
+    } else if (academicHoursNum >= 4) {
+      honorBadge = '🏆 登峰造极 · 领军学者';
+    } else if (academicHoursNum >= 2) {
+      honorBadge = '🎯 笃行不怠 · 骨干研读';
+    } else if (academicHoursNum >= 0.8) {
+      honorBadge = '📖 渐入佳境 · 潜心笃学';
+    }
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arcTo(x + w, y, x + w, y + r, r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+      ctx.lineTo(x + r, y + h);
+      ctx.arcTo(x, y + h, x, y + h - r, r);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x, y, x + r, y, r);
+      ctx.closePath();
+    };
+
+    // 战报主题配色库
+    const themeKey = this.posterTheme || 'cyber';
+    const posterThemes = {
+      cyber: {
+        bg1: '#0a0f1d', bg2: '#151c33', bg3: '#0b0f1a',
+        glow1: 'rgba(168, 85, 247, 0.35)', glow2: 'rgba(99, 102, 241, 0.25)',
+        badgeBg: 'rgba(168, 85, 247, 0.2)', badgeBorder: 'rgba(168, 85, 247, 0.4)', badgeText: '#c084fc',
+        cardBg: 'rgba(255, 255, 255, 0.05)', cardBorder: 'rgba(255, 255, 255, 0.1)',
+        barStart: '#8b5cf6', barEnd: '#c084fc',
+        quoteBg: 'rgba(99, 102, 241, 0.12)', quoteBorder: 'rgba(99, 102, 241, 0.28)', quoteText: '#818cf8'
+      },
+      purple: {
+        bg1: '#12072b', bg2: '#25124f', bg3: '#14082e',
+        glow1: 'rgba(217, 70, 239, 0.35)', glow2: 'rgba(139, 92, 246, 0.3)',
+        badgeBg: 'rgba(217, 70, 239, 0.2)', badgeBorder: 'rgba(217, 70, 239, 0.45)', badgeText: '#f0abfc',
+        cardBg: 'rgba(255, 255, 255, 0.06)', cardBorder: 'rgba(217, 70, 239, 0.22)',
+        barStart: '#d946ef', barEnd: '#f472b6',
+        quoteBg: 'rgba(139, 92, 246, 0.15)', quoteBorder: 'rgba(139, 92, 246, 0.35)', quoteText: '#c084fc'
+      },
+      sunset: {
+        bg1: '#1c0c08', bg2: '#33160e', bg3: '#180a07',
+        glow1: 'rgba(249, 115, 22, 0.35)', glow2: 'rgba(225, 29, 72, 0.25)',
+        badgeBg: 'rgba(249, 115, 22, 0.2)', badgeBorder: 'rgba(249, 115, 22, 0.4)', badgeText: '#fdba74',
+        cardBg: 'rgba(255, 255, 255, 0.05)', cardBorder: 'rgba(249, 115, 22, 0.2)',
+        barStart: '#f97316', barEnd: '#fb7185',
+        quoteBg: 'rgba(249, 115, 22, 0.12)', quoteBorder: 'rgba(249, 115, 22, 0.3)', quoteText: '#fb923c'
+      },
+      emerald: {
+        bg1: '#041a12', bg2: '#0a2e21', bg3: '#041710',
+        glow1: 'rgba(16, 185, 129, 0.35)', glow2: 'rgba(6, 182, 212, 0.25)',
+        badgeBg: 'rgba(16, 185, 129, 0.2)', badgeBorder: 'rgba(16, 185, 129, 0.4)', badgeText: '#6ee7b7',
+        cardBg: 'rgba(255, 255, 255, 0.05)', cardBorder: 'rgba(16, 185, 129, 0.2)',
+        barStart: '#10b981', barEnd: '#2dd4bf',
+        quoteBg: 'rgba(16, 185, 129, 0.12)', quoteBorder: 'rgba(16, 185, 129, 0.3)', quoteText: '#34d399'
+      }
+    };
+
+    const curTheme = posterThemes[themeKey] || posterThemes.cyber;
+
+    // 1. 深邃暗夜背景渐变
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, curTheme.bg1);
+    bgGrad.addColorStop(0.5, curTheme.bg2);
+    bgGrad.addColorStop(1, curTheme.bg3);
+    ctx.fillStyle = bgGrad;
+    roundRect(0, 0, width, height, 28);
+    ctx.fill();
+
+    // 2. 科技网格微点阵纹理 (Subtle Grid Texture)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    for (let gx = 30; gx < width - 30; gx += 36) {
+      for (let gy = 30; gy < height - 30; gy += 36) {
+        ctx.fillRect(gx, gy, 2, 2);
+      }
+    }
+
+    // 3. 柔和环境氛围光晕 (Glow Orbs)
+    const g1 = ctx.createRadialGradient(620, 110, 10, 620, 110, 320);
+    g1.addColorStop(0, curTheme.glow1);
+    g1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g1;
+    ctx.beginPath();
+    ctx.arc(620, 110, 320, 0, Math.PI * 2);
+    ctx.fill();
+
+    const g2 = ctx.createRadialGradient(90, 760, 10, 90, 760, 340);
+    g2.addColorStop(0, curTheme.glow2);
+    g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2;
+    ctx.beginPath();
+    ctx.arc(90, 760, 340, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外框琉璃高光描边
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 3;
+    roundRect(0, 0, width, height, 28);
+    ctx.stroke();
+
+    // 4. 头部品牌徽标与日期
+    ctx.fillStyle = curTheme.badgeBg;
+    roundRect(40, 40, 270, 32, 16);
+    ctx.fill();
+    ctx.strokeStyle = curTheme.badgeBorder;
+    ctx.lineWidth = 1;
+    roundRect(40, 40, 270, 32, 16);
+    ctx.stroke();
+
+    ctx.fillStyle = curTheme.badgeText;
+    ctx.font = `bold 13px ${FONT_FAMILY}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('🎓 网站使用时长统计器 · 博士科研版', 52, 61);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 30px ${FONT_FAMILY}`;
+    ctx.fillText('科研研读与时间专注战报', 40, 114);
+
+    const periodMap = { today: '今日', yesterday: '昨日', week: '近7天', month: '近30天', all: '全周期' };
+    const periodName = periodMap[activePeriod] || '统计';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `13px ${FONT_FAMILY}`;
+    const nowStr = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'long' });
+    ctx.fillText(`${nowStr}  •  周期: ${periodName}  •  荣誉段位: ${honorBadge}`, 40, 142);
+
+    // 5. 核心四格指标 Grid (2x2)
+    const metrics = [
+      { label: '总体研读时长', val: this.formatDuration(totalMs), sub: '持续专注监测', color: '#ff6b4a', icon: '⏱️' },
+      { label: '学术科研投入', val: this.formatDuration(academicMs), sub: `占比 ${acadRatio}%`, color: curTheme.badgeText, icon: '🎓' },
+      { label: '专注指数评分', val: scoreText, sub: scoreRating, color: '#10b981', icon: '🎯' },
+      { label: '连续专注打卡', val: `${streak} 天`, sub: '坚持学术攻坚', color: '#f59e0b', icon: '🔥' }
+    ];
+
+    const cardW = 320;
+    const cardH = 96;
+    const coords = [
+      { x: 40, y: 170 },
+      { x: 390, y: 170 },
+      { x: 40, y: 280 },
+      { x: 390, y: 280 }
+    ];
+
+    metrics.forEach((m, idx) => {
+      const { x, y } = coords[idx];
+      ctx.fillStyle = curTheme.cardBg;
+      roundRect(x, y, cardW, cardH, 16);
+      ctx.fill();
+      ctx.strokeStyle = curTheme.cardBorder;
+      ctx.lineWidth = 1;
+      roundRect(x, y, cardW, cardH, 16);
+      ctx.stroke();
+
+      ctx.font = '24px sans-serif';
+      ctx.fillText(m.icon, x + 16, y + 42);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = `12px ${FONT_FAMILY}`;
+      ctx.fillText(m.label, x + 54, y + 32);
+
+      ctx.fillStyle = m.color;
+      ctx.font = `bold 22px ${FONT_FAMILY}`;
+      ctx.fillText(m.val, x + 54, y + 62);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = `11px ${FONT_FAMILY}`;
+      ctx.fillText(m.sub, x + 54, y + 81);
+    });
+
+    // 6. 核心投入网站 Top 5 卡片
+    const listX = 40;
+    const listY = 398;
+    const listW = 670;
+    const listH = 445;
+
+    ctx.fillStyle = curTheme.cardBg;
+    roundRect(listX, listY, listW, listH, 18);
+    ctx.fill();
+    ctx.strokeStyle = curTheme.cardBorder;
+    ctx.lineWidth = 1;
+    roundRect(listX, listY, listW, listH, 18);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold 16px ${FONT_FAMILY}`;
+    ctx.fillText('🏆 核心投入网站 Top 5', listX + 20, listY + 34);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = `12px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.fillText('停留时长 • 访问频次', listX + listW - 20, listY + 34);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(listX + 20, listY + 48);
+    ctx.lineTo(listX + listW - 20, listY + 48);
+    ctx.stroke();
+
+    const top5 = domainList.slice(0, 5);
+    const siteNotes = this.settings.siteNotes || {};
+    const catLabels = {
+      academic: '🎓科研', work: '💻工作', social: '💬社交', video: '📹视频',
+      shopping: '🛍️购物', news: '📰资讯', other: '🌐网页'
+    };
+
+    if (top5.length === 0) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = `italic 14px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('✨ 暂无当前周期研读记录，开启今日学术专注吧！', listX + listW / 2, listY + 190);
+      ctx.textAlign = 'left';
+    } else {
+      top5.forEach((item, index) => {
+        const rowY = listY + 65 + index * 72;
+        const rank = index + 1;
+        const rankMedals = ['🥇', '🥈', '🥉', '4', '5'];
+        const medal = rankMedals[index] || String(rank);
+
+        if (rank <= 3) {
+          ctx.font = '18px sans-serif';
+          ctx.fillText(medal, listX + 20, rowY + 22);
+        } else {
+          ctx.fillStyle = '#64748b';
+          ctx.font = `bold 14px ${FONT_FAMILY}`;
+          ctx.fillText(medal, listX + 24, rowY + 22);
+        }
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `bold 15px ${FONT_FAMILY}`;
+        const dText = item.domain.length > 28 ? item.domain.slice(0, 26) + '...' : item.domain;
+        ctx.fillText(dText, listX + 56, rowY + 22);
+
+        const cat = item.category || 'other';
+        const catLabel = catLabels[cat] || '网页';
+        ctx.fillStyle = cat === 'academic' ? curTheme.badgeText : (cat === 'work' ? '#10b981' : '#64748b');
+        ctx.font = `11px ${FONT_FAMILY}`;
+        ctx.fillText(catLabel, listX + 56, rowY + 42);
+
+        if (siteNotes[item.domain]) {
+          ctx.fillStyle = curTheme.badgeText;
+          ctx.font = `11px ${FONT_FAMILY}`;
+          const noteStr = `[#${siteNotes[item.domain].slice(0, 20)}]`;
+          ctx.fillText(noteStr, listX + 115, rowY + 42);
+        }
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = `bold 15px ${FONT_FAMILY}`;
+        ctx.fillText(this.formatDuration(item.timeSpent), listX + listW - 20, rowY + 22);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = `11px ${FONT_FAMILY}`;
+        const pctStr = totalMs > 0 ? ((item.timeSpent / totalMs) * 100).toFixed(1) : '0';
+        ctx.fillText(`占比 ${pctStr}% • 访问 ${item.visits || 1}次`, listX + listW - 20, rowY + 42);
+        ctx.textAlign = 'left';
+
+        const pY = rowY + 54;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        roundRect(listX + 56, pY, listW - 76, 4, 2);
+        ctx.fill();
+
+        const fillW = Math.max(4, Math.round(((item.timeSpent / (top5[0].timeSpent || 1))) * (listW - 76)));
+        const pGrad = ctx.createLinearGradient(listX + 56, 0, listX + 56 + fillW, 0);
+        pGrad.addColorStop(0, curTheme.barStart);
+        pGrad.addColorStop(1, curTheme.barEnd);
+        ctx.fillStyle = pGrad;
+        roundRect(listX + 56, pY, fillW, 4, 2);
+        ctx.fill();
+      });
+    }
+
+    // 7. 科研名言警句激励条 (支持动态切换)
+    const quoteObj = this.posterQuotes[this.posterQuoteIndex] || this.posterQuotes[0];
+    const quoteY = 865;
+    ctx.fillStyle = curTheme.quoteBg;
+    roundRect(40, quoteY, 670, 74, 14);
+    ctx.fill();
+    ctx.strokeStyle = curTheme.quoteBorder;
+    ctx.lineWidth = 1;
+    roundRect(40, quoteY, 670, 74, 14);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `italic 14px ${FONT_FAMILY}`;
+    ctx.fillText(quoteObj.text, 64, quoteY + 34);
+
+    ctx.fillStyle = curTheme.quoteText;
+    ctx.font = `12px ${FONT_FAMILY}`;
+    ctx.fillText(`— ${quoteObj.author}`, 64, quoteY + 56);
+
+    // 8. 底部官方防伪与水印
+    const footY = 992;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(40, 960);
+    ctx.lineTo(710, 960);
+    ctx.stroke();
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = `12px ${FONT_FAMILY}`;
+    ctx.fillText('🔒 100% 本地隐私保障 • 零数据外泄 • 客户端离线生成', 40, footY);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `bold 13px ${FONT_FAMILY}`;
+    ctx.fillText('Website Timer Pro v2.7.0  ⏱️', 710, footY);
+    ctx.textAlign = 'left';
+  }
+
+  getFaviconUrl(domain) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) {
+        return `chrome-extension://${chrome.runtime.id}/_favicon/?pageUrl=https%3A%2F%2F${encodeURIComponent(domain)}&size=32`;
+      }
+    } catch (e) {}
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`;
   }
 
   exportMarkdownReport() {
@@ -2303,7 +3335,9 @@ class PopupManager {
     const now = new Date();
     const dateStr = now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
     let periodLabel = '今日';
-    if (this.currentPeriod === 'yesterday') periodLabel = `昨日 (${this.getDateKeyOffset(1)})`;
+    if (this.currentPeriod === 'custom' && this.customInspectDate) {
+      periodLabel = `单日下钻 (${this.customInspectDate})`;
+    } else if (this.currentPeriod === 'yesterday') periodLabel = `昨日 (${this.getDateKeyOffset(1)})`;
     else if (this.currentPeriod === 'week') periodLabel = '近 7 天';
     else if (this.currentPeriod === 'month') periodLabel = '近 30 天';
     else if (this.currentPeriod === 'all') periodLabel = '全部历史';
@@ -2355,17 +3389,26 @@ class PopupManager {
     if (!listContainer) return;
     listContainer.innerHTML = '';
 
-    const todayData = this.rawData[this.getTodayKey()] || {};
-    const timeline = todayData._timeline || [];
-    const domainEvents = timeline.filter(item => item && item.domain === domain);
+    const todayKey = this.getTodayKey();
+    const { dates } = this.getProcessedPeriodData();
+    let domainEvents = [];
+
+    dates.forEach(dKey => {
+      const dayData = this.rawData[dKey] || {};
+      const timeline = dayData._timeline || [];
+      const evts = timeline.filter(item => item && item.domain === domain).map(item => ({ ...item, dateKey: dKey }));
+      domainEvents = domainEvents.concat(evts);
+    });
 
     if (domainEvents.length === 0) {
-      listContainer.innerHTML = '<div style="color: var(--text-muted); font-style: italic; text-align: center; padding: 6px 0;">今日暂无会话细节片段时间线</div>';
+      listContainer.innerHTML = '<div style="color: var(--text-muted); font-style: italic; text-align: center; padding: 6px 0;">该周期暂无会话细节片段时间线</div>';
       return;
     }
 
-    const sorted = [...domainEvents].reverse();
-    sorted.forEach(evt => {
+    // 按时间戳倒序排列
+    domainEvents.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+    domainEvents.slice(0, 30).forEach(evt => {
       let rawUrl = evt.url || evt.domain || domain;
       if (rawUrl && !rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
         rawUrl = 'https://' + rawUrl;
@@ -2398,7 +3441,9 @@ class PopupManager {
       titleSpan.style.color = 'var(--text-main)';
       titleSpan.style.fontSize = '11px';
       titleSpan.title = evt.title || domain;
-      titleSpan.innerHTML = `${this.escapeHtml(evt.time || '')} - ${this.escapeHtml(evt.title || domain)} <span style="font-size:10px; opacity:0.6;">↗</span>`;
+
+      const datePrefix = (evt.dateKey && evt.dateKey !== todayKey) ? `[${evt.dateKey.slice(5)}] ` : '';
+      titleSpan.innerHTML = `${datePrefix}${this.escapeHtml(evt.time || '')} - ${this.escapeHtml(evt.title || domain)} <span style="font-size:10px; opacity:0.6;">↗</span>`;
 
       const durationSpan = document.createElement('span');
       durationSpan.style.color = 'var(--primary)';
