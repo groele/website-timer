@@ -145,7 +145,10 @@
         <div class="heatmap-box" id="heatmapBox" data-heat-mode="academic">
           <div class="heatmap-header">
             <div class="heatmap-title-group">
-              <span class="heatmap-title">🔥 浏览活跃热度矩阵</span>
+              <div class="heatmap-title-wrap">
+                <span class="heatmap-title">浏览活跃热度矩阵</span>
+                <span class="heatmap-badge">MATRIX</span>
+              </div>
               <div class="heatmap-mode-pills" id="heatmapModePills">
                 <button class="heatmap-mode-pill active" data-heat-mode="academic" title="查看学术科研文献研读投入热力">🎓 科研</button>
                 <button class="heatmap-mode-pill" data-heat-mode="total" title="查看全天总网页使用时长热力">⏱️ 综合</button>
@@ -154,29 +157,32 @@
             </div>
             <div class="heatmap-header-right">
               <select id="heatmapSpanSelect" class="heatmap-span-select" title="切换热力图周跨度">
-                <option value="16">近16周 (4个月)</option>
-                <option value="26" selected>近26周 (半年)</option>
-                <option value="52">近52周 (全年)</option>
+                <option value="16">16周</option>
+                <option value="26" selected>26周 (半年)</option>
+                <option value="52">52周 (全年)</option>
               </select>
             </div>
           </div>
 
-          <!-- 宏观统计指标摘要条 -->
+          <!-- 宏观统计指标摘要条 (轻质玻璃胶囊缎带) -->
           <div class="heatmap-summary-bar">
             <div class="heat-sum-item">
-              <span class="heat-sum-label">活跃打卡</span>
+              <span class="heat-sum-label"><span class="sum-icon">📅</span>打卡天数</span>
               <span class="heat-sum-val" id="heatActiveDays">--天</span>
             </div>
+            <div class="heat-sum-sep"></div>
             <div class="heat-sum-item">
-              <span class="heat-sum-label">累计科研</span>
+              <span class="heat-sum-label"><span class="sum-icon">🎓</span>累计科研</span>
               <span class="heat-sum-val" id="heatAcademicTotal">--h</span>
             </div>
+            <div class="heat-sum-sep"></div>
             <div class="heat-sum-item">
-              <span class="heat-sum-label">最高单日</span>
+              <span class="heat-sum-label"><span class="sum-icon">⚡</span>最高单日</span>
               <span class="heat-sum-val" id="heatPeakDay">--h</span>
             </div>
+            <div class="heat-sum-sep"></div>
             <div class="heat-sum-item">
-              <span class="heat-sum-label">连续天数</span>
+              <span class="heat-sum-label"><span class="sum-icon">🔥</span>连续专注</span>
               <span class="heat-sum-val" id="heatStreak">--天</span>
             </div>
           </div>
@@ -184,10 +190,10 @@
           <!-- 矩阵主网格与坐标轴 -->
           <div class="heatmap-container-wrapper">
             <div class="heatmap-weekday-axis">
-              <span>一</span>
-              <span>三</span>
-              <span>五</span>
-              <span>日</span>
+              <span class="axis-day d-mon">一</span>
+              <span class="axis-day d-wed">三</span>
+              <span class="axis-day d-fri">五</span>
+              <span class="axis-day d-sun">日</span>
             </div>
             <div class="heatmap-scroll-area" id="heatmapScrollArea">
               <div class="heatmap-month-axis" id="heatmapMonthAxis"></div>

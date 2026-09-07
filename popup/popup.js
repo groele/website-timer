@@ -1073,7 +1073,8 @@ class PopupManager {
     let lastMonth = -1;
     let lastLabelWeek = -3;
 
-    const totalWidthPx = numWeeks * 14;
+    const colStep = 12.5;
+    const totalWidthPx = Math.ceil(numWeeks * colStep);
     grid.style.width = `${totalWidthPx}px`;
     if (this.elements.heatmapMonthAxis) {
       this.elements.heatmapMonthAxis.style.width = `${totalWidthPx}px`;
@@ -1193,7 +1194,7 @@ class PopupManager {
       if (weekTransitionMonth !== -1 && this.elements.heatmapMonthAxis) {
         const monthLabel = document.createElement('span');
         monthLabel.className = 'heatmap-month-label';
-        monthLabel.style.left = `${w * 14}px`;
+        monthLabel.style.left = `${Math.round(w * colStep)}px`;
         monthLabel.textContent = monthNames[weekTransitionMonth];
         this.elements.heatmapMonthAxis.appendChild(monthLabel);
       }
@@ -1287,19 +1288,19 @@ class PopupManager {
     if (info.totalMs === 0) {
       detailStr = `<span style="color:var(--text-muted)">0 分钟 (未打卡)</span>`;
     } else if (mode === 'academic') {
-      detailStr = `🎓 科研 <b>${this.formatDuration(info.academicMs)}</b> / 全天 ${this.formatDuration(info.totalMs)} <span style="opacity:0.8">(专注度 ${info.focusScore}分)</span>`;
+      detailStr = `🎓 科研 <b>${this.formatDuration(info.academicMs)}</b> / 全天 ${this.formatDuration(info.totalMs)} <span style="opacity:0.75;font-size:9.5px;">(${info.focusScore}分)</span>`;
     } else if (mode === 'total') {
-      detailStr = `⏱️ 全天 <b>${this.formatDuration(info.totalMs)}</b> (🎓 科研 ${this.formatDuration(info.academicMs)})`;
+      detailStr = `⏱️ 全天 <b>${this.formatDuration(info.totalMs)}</b> <span style="opacity:0.75;font-size:9.5px;">(🎓 ${this.formatDuration(info.academicMs)})</span>`;
     } else {
-      detailStr = `🎯 专注度 <b>${info.focusScore}分</b> (🎓 ${this.formatDuration(info.academicMs)} / ⏱️ ${this.formatDuration(info.totalMs)})`;
+      detailStr = `🎯 专注 <b>${info.focusScore}分</b> <span style="opacity:0.75;font-size:9.5px;">(🎓 ${this.formatDuration(info.academicMs)} / ⏱️ ${this.formatDuration(info.totalMs)})</span>`;
     }
 
     const drillBtn = info.totalMs > 0
-      ? `<button class="heat-drill-btn" data-date="${info.dKey}" title="下钻查看该日的详细网站耗时与时间轴">下钻 ➔</button>`
+      ? `<button class="heat-drill-btn" data-date="${info.dKey}" title="下钻查看该日详细网站耗时与时间轴">下钻 ➔</button>`
       : '';
 
     this.elements.heatmapCellInspector.innerHTML = `
-      <span>📅 <b>${info.dKey}</b> (${info.weekdayName}): ${detailStr}</span> ${drillBtn}
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📅 <b>${info.dKey}</b> <span style="color:var(--text-muted);font-size:9.5px;">${info.weekdayName}</span> · ${detailStr}</span> ${drillBtn}
     `;
   }
 
@@ -1307,7 +1308,7 @@ class PopupManager {
     if (!this.elements.heatmapCellInspector) return;
     if (this.selectedHeatmapDate) return;
     this.elements.heatmapCellInspector.innerHTML = `
-      <span class="inspector-hint">💡 悬停格子查看详情，点击下钻该日数据</span>
+      <span class="inspector-hint">💡 悬停格子探查心流，点击下钻单日全景</span>
     `;
   }
 

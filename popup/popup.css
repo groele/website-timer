@@ -27,6 +27,18 @@
   --sq-2: rgba(255, 107, 74, 0.55);
   --sq-3: rgba(255, 107, 74, 0.80);
   --sq-4: #ff5722;
+
+  /* 热力图主题适配变量 (默认/日落) */
+  --heat-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 246, 242, 0.88) 100%);
+  --heat-card-border: rgba(255, 107, 74, 0.2);
+  --heat-cell-empty: #f1f5f9;
+  --heat-cell-empty-border: #e2e8f0;
+  --heat-pill-bg: rgba(0, 0, 0, 0.04);
+  --heat-pill-border: rgba(0, 0, 0, 0.06);
+  --heat-ribbon-bg: linear-gradient(135deg, rgba(255, 107, 74, 0.06) 0%, rgba(255, 255, 255, 0.7) 100%);
+  --heat-ribbon-border: rgba(255, 107, 74, 0.14);
+  --heat-sep-bg: rgba(255, 107, 74, 0.18);
+  --heat-inspector-bg: rgba(255, 255, 255, 0.78);
 }
 
 body[data-theme="dark"] {
@@ -51,6 +63,18 @@ body[data-theme="dark"] {
   --sq-2: rgba(56, 189, 248, 0.55);
   --sq-3: rgba(56, 189, 248, 0.80);
   --sq-4: #38bdf8;
+
+  /* 热力图暗夜适配变量 */
+  --heat-card-bg: linear-gradient(180deg, rgba(30, 41, 59, 0.88) 0%, rgba(15, 23, 42, 0.9) 100%);
+  --heat-card-border: rgba(255, 255, 255, 0.1);
+  --heat-cell-empty: rgba(255, 255, 255, 0.06);
+  --heat-cell-empty-border: rgba(255, 255, 255, 0.04);
+  --heat-pill-bg: rgba(0, 0, 0, 0.28);
+  --heat-pill-border: rgba(255, 255, 255, 0.08);
+  --heat-ribbon-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
+  --heat-ribbon-border: rgba(255, 255, 255, 0.08);
+  --heat-sep-bg: rgba(255, 255, 255, 0.1);
+  --heat-inspector-bg: rgba(15, 23, 42, 0.65);
 }
 
 body[data-theme="mint"] {
@@ -74,6 +98,18 @@ body[data-theme="mint"] {
   --sq-2: rgba(16, 185, 129, 0.55);
   --sq-3: rgba(16, 185, 129, 0.80);
   --sq-4: #10b981;
+
+  /* 热力图薄荷适配变量 */
+  --heat-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 253, 244, 0.88) 100%);
+  --heat-card-border: rgba(16, 185, 129, 0.22);
+  --heat-cell-empty: #ecfdf5;
+  --heat-cell-empty-border: #d1fae5;
+  --heat-pill-bg: rgba(0, 0, 0, 0.04);
+  --heat-pill-border: rgba(16, 185, 129, 0.12);
+  --heat-ribbon-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.06) 0%, rgba(255, 255, 255, 0.7) 100%);
+  --heat-ribbon-border: rgba(16, 185, 129, 0.16);
+  --heat-sep-bg: rgba(16, 185, 129, 0.2);
+  --heat-inspector-bg: rgba(255, 255, 255, 0.8);
 }
 
 body[data-theme="purple"] {
@@ -97,6 +133,18 @@ body[data-theme="purple"] {
   --sq-2: rgba(168, 85, 247, 0.55);
   --sq-3: rgba(168, 85, 247, 0.80);
   --sq-4: #c084fc;
+
+  /* 热力图紫夜适配变量 */
+  --heat-card-bg: linear-gradient(180deg, rgba(58, 12, 110, 0.84) 0%, rgba(35, 8, 70, 0.9) 100%);
+  --heat-card-border: rgba(168, 85, 247, 0.25);
+  --heat-cell-empty: rgba(255, 255, 255, 0.07);
+  --heat-cell-empty-border: rgba(168, 85, 247, 0.16);
+  --heat-pill-bg: rgba(0, 0, 0, 0.32);
+  --heat-pill-border: rgba(168, 85, 247, 0.22);
+  --heat-ribbon-bg: linear-gradient(135deg, rgba(168, 85, 247, 0.12) 0%, rgba(255, 255, 255, 0.02) 100%);
+  --heat-ribbon-border: rgba(168, 85, 247, 0.24);
+  --heat-sep-bg: rgba(168, 85, 247, 0.28);
+  --heat-inspector-bg: rgba(46, 16, 101, 0.7);
 }
 
 /* --- 2. 基础重置与基础字号微调 --- */
@@ -485,14 +533,17 @@ body {
   overflow: visible;
 }
 
-/* 52周 GitHub 风格年度热力矩阵 (博士科研增强版) */
+/* 🔥 现代化琉璃·浏览活跃热度矩阵 (博士科研心流全景) */
 .heatmap-box {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  box-shadow: var(--shadow-sm);
+  background: var(--heat-card-bg);
+  border: 1px solid var(--heat-card-border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   margin-bottom: 12px;
+  transition: all 0.25s ease;
 }
 
 .heatmap-header {
@@ -510,62 +561,105 @@ body {
   flex-wrap: wrap;
 }
 
+.heatmap-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .heatmap-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--text-main);
+  letter-spacing: -0.2px;
   white-space: nowrap;
+}
+
+.heatmap-badge {
+  font-size: 8px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--primary-light);
+  color: var(--primary);
+  letter-spacing: 0.5px;
 }
 
 .heatmap-mode-pills {
   display: flex;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--heat-pill-bg);
+  border: 1px solid var(--heat-pill-border);
   border-radius: 14px;
   padding: 2px;
-  border: 1px solid var(--card-border);
+  gap: 2px;
 }
 
 .heatmap-mode-pill {
   border: none;
   background: transparent;
   font-size: 10px;
+  font-weight: 500;
   padding: 2px 7px;
-  border-radius: 12px;
+  border-radius: 11px;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   outline: none;
 }
 
-.heatmap-mode-pill.active {
+.heatmap-mode-pill:hover:not(.active) {
+  color: var(--text-main);
+}
+
+.heatmap-box[data-heat-mode="academic"] .heatmap-mode-pill.active {
   background: #8b5cf6;
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 2px 6px rgba(139, 92, 246, 0.35);
 }
 
-.heatmap-span-select {
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-sm);
-  font-size: 10px;
-  padding: 2px 6px;
-  cursor: pointer;
-  outline: none;
+.heatmap-box[data-heat-mode="total"] .heatmap-mode-pill.active {
+  background: #10b981;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
 }
 
-/* 宏观统计指标摘要条 */
+.heatmap-box[data-heat-mode="score"] .heatmap-mode-pill.active {
+  background: #6366f1;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35);
+}
+
+.heatmap-span-select {
+  background: var(--heat-pill-bg);
+  color: var(--text-muted);
+  border: 1px solid var(--heat-pill-border);
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 8px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.heatmap-span-select:hover {
+  color: var(--text-main);
+  border-color: var(--card-border);
+}
+
+/* 宏观统计指标摘要条 (轻质玻璃胶囊缎带) */
 .heatmap-summary-bar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  justify-content: space-between;
+  background: var(--heat-ribbon-bg);
+  border: 1px solid var(--heat-ribbon-border);
+  border-radius: 9px;
+  padding: 4px 8px;
+  margin-bottom: 8px;
 }
 
 .heat-sum-item {
@@ -573,62 +667,104 @@ body {
   flex-direction: column;
   align-items: center;
   flex: 1;
+  min-width: 0;
 }
 
 .heat-sum-label {
   font-size: 9px;
   color: var(--text-muted);
-  margin-bottom: 1px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.sum-icon {
+  font-size: 9px;
+  opacity: 0.85;
 }
 
 .heat-sum-val {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: var(--text-main);
+  line-height: 1.25;
+  margin-top: 1px;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 矩阵与坐标轴布局 */
+.heat-sum-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--heat-sep-bg);
+  flex-shrink: 0;
+}
+
+/* 矩阵主网格与坐标轴 */
 .heatmap-container-wrapper {
   display: flex;
   gap: 6px;
   position: relative;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  align-items: flex-start;
 }
 
 .heatmap-weekday-axis {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-size: 9px;
-  color: var(--text-muted);
-  padding-top: 18px;
-  padding-bottom: 3px;
-  user-select: none;
-  text-align: center;
+  position: relative;
   width: 14px;
+  height: 102px;
   flex-shrink: 0;
+  user-select: none;
 }
+
+.axis-day {
+  position: absolute;
+  width: 14px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 10px;
+}
+
+.axis-day.d-mon { top: 17px; }
+.axis-day.d-wed { top: 42px; }
+.axis-day.d-fri { top: 67px; }
+.axis-day.d-sun { top: 92px; }
 
 .heatmap-scroll-area {
   flex: 1;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 4px;
+  padding-bottom: 3px;
+  scroll-behavior: smooth;
 }
 
 .heatmap-scroll-area::-webkit-scrollbar {
-  height: 4px;
+  height: 3px;
+}
+
+.heatmap-scroll-area::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .heatmap-scroll-area::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 3px;
+}
+
+body[data-theme="dark"] .heatmap-scroll-area::-webkit-scrollbar-thumb,
+body[data-theme="purple"] .heatmap-scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .heatmap-month-axis {
   position: relative;
-  height: 15px;
+  height: 14px;
   font-size: 9px;
+  font-weight: 500;
   color: var(--text-muted);
   user-select: none;
   margin-bottom: 3px;
@@ -637,72 +773,114 @@ body {
 
 .heatmap-month-label {
   position: absolute;
-  transform: translateX(0);
+  line-height: 14px;
 }
 
 .heatmap-grid {
   display: grid;
-  grid-template-rows: repeat(7, 11px);
+  grid-template-rows: repeat(7, 10px);
   grid-auto-flow: column;
-  gap: 3px;
+  gap: 2.5px;
   width: max-content;
 }
 
 .heatmap-cell {
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.05);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, outline 0.15s ease;
-  cursor: pointer;
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: var(--heat-cell-empty);
+  border: 1px solid var(--heat-cell-empty-border);
   box-sizing: border-box;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, outline 0.1s ease;
 }
 
 .heatmap-cell:hover {
-  transform: scale(1.4);
+  transform: scale(1.45);
   z-index: 5;
-  box-shadow: 0 0 8px rgba(139, 92, 246, 0.8);
+  position: relative;
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.7);
 }
 
 .heatmap-cell.cell-active {
-  outline: 2px solid #ffffff;
-  box-shadow: 0 0 10px #8b5cf6;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
   transform: scale(1.3);
   z-index: 6;
+  position: relative;
+  box-shadow: 0 0 10px var(--primary-glow);
 }
 
 .heatmap-cell.cell-today {
-  outline: 1.5px dashed rgba(255, 255, 255, 0.7);
+  outline: 1.5px dashed var(--text-muted);
   outline-offset: 1px;
 }
 
 .heatmap-cell.cell-future {
-  opacity: 0.15;
+  opacity: 0.18;
   cursor: default;
   pointer-events: none;
+  border-style: dashed;
 }
 
-/* 🎨 模式配色系统 (Mode Colors) */
-/* 1. 🎓 学术科研模式 (默认紫色系) */
-.heatmap-box[data-heat-mode="academic"] .sq-0 { background: rgba(255, 255, 255, 0.05); }
-.heatmap-box[data-heat-mode="academic"] .sq-1 { background: #581c87; }
-.heatmap-box[data-heat-mode="academic"] .sq-2 { background: #7e22ce; }
-.heatmap-box[data-heat-mode="academic"] .sq-3 { background: #a855f7; }
-.heatmap-box[data-heat-mode="academic"] .sq-4 { background: #c084fc; box-shadow: 0 0 4px rgba(192, 132, 252, 0.6); }
+/* 🎨 模式配色系统 (Mode Colors) - 双轨精细调色 */
+/* 基础空单元格 */
+.square.sq-0,
+.heatmap-cell.sq-0 {
+  background: var(--heat-cell-empty);
+  border: 1px solid var(--heat-cell-empty-border);
+}
 
-/* 2. ⏱️ 综合浏览模式 (翡翠青绿系) */
-.heatmap-box[data-heat-mode="total"] .sq-0 { background: rgba(255, 255, 255, 0.05); }
-.heatmap-box[data-heat-mode="total"] .sq-1 { background: #064e3b; }
-.heatmap-box[data-heat-mode="total"] .sq-2 { background: #059669; }
-.heatmap-box[data-heat-mode="total"] .sq-3 { background: #10b981; }
-.heatmap-box[data-heat-mode="total"] .sq-4 { background: #34d399; box-shadow: 0 0 4px rgba(52, 211, 153, 0.6); }
+/* 1. 🎓 学术科研模式 */
+/* 浅色主题 (Sunset / Mint 默认) */
+.heatmap-box[data-heat-mode="academic"] .sq-1 { background: #ddd6fe; border-color: #c4b5fd; }
+.heatmap-box[data-heat-mode="academic"] .sq-2 { background: #a78bfa; border-color: #8b5cf6; }
+.heatmap-box[data-heat-mode="academic"] .sq-3 { background: #8b5cf6; border-color: #7c3aed; }
+.heatmap-box[data-heat-mode="academic"] .sq-4 { background: #6d28d9; border-color: #5b21b6; box-shadow: 0 1px 4px rgba(109, 40, 217, 0.35); }
 
-/* 3. 🎯 专注度评分模式 (琥珀蓝紫系) */
-.heatmap-box[data-heat-mode="score"] .sq-0 { background: rgba(255, 255, 255, 0.05); }
-.heatmap-box[data-heat-mode="score"] .sq-1 { background: #b45309; }
-.heatmap-box[data-heat-mode="score"] .sq-2 { background: #0284c7; }
-.heatmap-box[data-heat-mode="score"] .sq-3 { background: #6366f1; }
-.heatmap-box[data-heat-mode="score"] .sq-4 { background: #8b5cf6; box-shadow: 0 0 4px rgba(139, 92, 246, 0.6); }
+/* 深色主题 (Dark / Purple) */
+body[data-theme="dark"] .heatmap-box[data-heat-mode="academic"] .sq-1,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="academic"] .sq-1 { background: #3b1d6e; border-color: #4c1d95; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="academic"] .sq-2,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="academic"] .sq-2 { background: #6b21a8; border-color: #7e22ce; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="academic"] .sq-3,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="academic"] .sq-3 { background: #a855f7; border-color: #c084fc; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="academic"] .sq-4,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="academic"] .sq-4 { background: #d8b4fe; border-color: #f3e8ff; box-shadow: 0 0 6px rgba(216, 180, 254, 0.7); }
+
+/* 2. ⏱️ 综合浏览模式 */
+/* 浅色主题 (Sunset / Mint 默认) */
+.heatmap-box[data-heat-mode="total"] .sq-1 { background: #a7f3d0; border-color: #6ee7b7; }
+.heatmap-box[data-heat-mode="total"] .sq-2 { background: #34d399; border-color: #10b981; }
+.heatmap-box[data-heat-mode="total"] .sq-3 { background: #10b981; border-color: #059669; }
+.heatmap-box[data-heat-mode="total"] .sq-4 { background: #047857; border-color: #065f46; box-shadow: 0 1px 4px rgba(4, 120, 87, 0.35); }
+
+/* 深色主题 (Dark / Purple) */
+body[data-theme="dark"] .heatmap-box[data-heat-mode="total"] .sq-1,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="total"] .sq-1 { background: #064e3b; border-color: #065f46; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="total"] .sq-2,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="total"] .sq-2 { background: #059669; border-color: #10b981; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="total"] .sq-3,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="total"] .sq-3 { background: #10b981; border-color: #34d399; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="total"] .sq-4,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="total"] .sq-4 { background: #5eead4; border-color: #99f6e4; box-shadow: 0 0 6px rgba(94, 234, 212, 0.7); }
+
+/* 3. 🎯 专注度评分模式 */
+/* 浅色主题 (Sunset / Mint 默认) */
+.heatmap-box[data-heat-mode="score"] .sq-1 { background: #fed7aa; border-color: #fdba74; }
+.heatmap-box[data-heat-mode="score"] .sq-2 { background: #38bdf8; border-color: #0284c7; }
+.heatmap-box[data-heat-mode="score"] .sq-3 { background: #6366f1; border-color: #4f46e5; }
+.heatmap-box[data-heat-mode="score"] .sq-4 { background: #4f46e5; border-color: #4338ca; box-shadow: 0 1px 4px rgba(79, 70, 229, 0.35); }
+
+/* 深色主题 (Dark / Purple) */
+body[data-theme="dark"] .heatmap-box[data-heat-mode="score"] .sq-1,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="score"] .sq-1 { background: #78350f; border-color: #92400e; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="score"] .sq-2,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="score"] .sq-2 { background: #0284c7; border-color: #38bdf8; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="score"] .sq-3,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="score"] .sq-3 { background: #6366f1; border-color: #818cf8; }
+body[data-theme="dark"] .heatmap-box[data-heat-mode="score"] .sq-4,
+body[data-theme="purple"] .heatmap-box[data-heat-mode="score"] .sq-4 { background: #a78bfa; border-color: #c4b5fd; box-shadow: 0 0 6px rgba(167, 139, 250, 0.7); }
 
 /* 底部详情探针与图例 */
 .heatmap-footer {
@@ -712,23 +890,26 @@ body {
   gap: 8px;
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--heat-pill-border);
+  min-height: 24px;
 }
 
 .heatmap-cell-inspector {
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-size: 10.5px;
+  color: var(--text-main);
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
 }
 
 .inspector-hint {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-muted);
-  font-style: italic;
+  letter-spacing: -0.1px;
 }
 
 .heat-drill-btn {
@@ -736,34 +917,38 @@ body {
   color: #fff;
   border: none;
   border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 500;
+  padding: 1px 7px;
+  font-size: 9.5px;
+  font-weight: 600;
   cursor: pointer;
   margin-left: 6px;
-  line-height: 1.4;
+  line-height: 1.5;
   vertical-align: middle;
-  transition: opacity 0.2s ease, transform 0.1s ease;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
 .heat-drill-btn:hover {
-  opacity: 0.9;
-  transform: scale(1.05);
+  filter: brightness(1.1);
+  transform: translateY(-1px);
 }
 
 .heatmap-legend {
   display: flex;
   align-items: center;
-  gap: 3px;
-  font-size: 9px;
+  gap: 2.5px;
+  font-size: 8.5px;
+  font-weight: 500;
   color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .square {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--heat-cell-empty-border);
 }
 
 /* 视图切换与过滤工具栏 */
