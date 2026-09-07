@@ -1286,21 +1286,21 @@ class PopupManager {
     let detailStr = '';
 
     if (info.totalMs === 0) {
-      detailStr = `<span style="color:var(--text-muted)">0 分钟 (未打卡)</span>`;
+      detailStr = `<span style="color:var(--text-muted)">0分钟 (无浏览)</span>`;
     } else if (mode === 'academic') {
-      detailStr = `🎓 科研 <b>${this.formatDuration(info.academicMs)}</b> / 全天 ${this.formatDuration(info.totalMs)} <span style="opacity:0.75;font-size:9.5px;">(${info.focusScore}分)</span>`;
+      detailStr = `科研 <b>${this.formatDuration(info.academicMs)}</b> / 全天 ${this.formatDuration(info.totalMs)} <span style="opacity:0.75;font-size:9.5px;">(${info.focusScore}分)</span>`;
     } else if (mode === 'total') {
-      detailStr = `⏱️ 全天 <b>${this.formatDuration(info.totalMs)}</b> <span style="opacity:0.75;font-size:9.5px;">(🎓 ${this.formatDuration(info.academicMs)})</span>`;
+      detailStr = `全天 <b>${this.formatDuration(info.totalMs)}</b> <span style="opacity:0.75;font-size:9.5px;">(科研 ${this.formatDuration(info.academicMs)})</span>`;
     } else {
-      detailStr = `🎯 专注 <b>${info.focusScore}分</b> <span style="opacity:0.75;font-size:9.5px;">(🎓 ${this.formatDuration(info.academicMs)} / ⏱️ ${this.formatDuration(info.totalMs)})</span>`;
+      detailStr = `专注 <b>${info.focusScore}分</b> <span style="opacity:0.75;font-size:9.5px;">(科研 ${this.formatDuration(info.academicMs)})</span>`;
     }
 
     const drillBtn = info.totalMs > 0
-      ? `<button class="heat-drill-btn" data-date="${info.dKey}" title="下钻查看该日详细网站耗时与时间轴">下钻 ➔</button>`
+      ? `<button class="heat-drill-btn" data-date="${info.dKey}" title="查看该日详细网站与时间轴">下钻 ➔</button>`
       : '';
 
     this.elements.heatmapCellInspector.innerHTML = `
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📅 <b>${info.dKey}</b> <span style="color:var(--text-muted);font-size:9.5px;">${info.weekdayName}</span> · ${detailStr}</span> ${drillBtn}
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>${info.dKey}</b> (${info.weekdayName}) · ${detailStr}</span> ${drillBtn}
     `;
   }
 
@@ -1308,7 +1308,7 @@ class PopupManager {
     if (!this.elements.heatmapCellInspector) return;
     if (this.selectedHeatmapDate) return;
     this.elements.heatmapCellInspector.innerHTML = `
-      <span class="inspector-hint">💡 悬停格子探查心流，点击下钻单日全景</span>
+      <span class="inspector-hint">悬停方格查看详情，点击下钻该日数据</span>
     `;
   }
 
