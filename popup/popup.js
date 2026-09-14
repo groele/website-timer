@@ -649,7 +649,7 @@ class PopupManager {
         if (changes.pomodoro_state && changes.pomodoro_state.newValue) {
           this.syncPomodoroUI(changes.pomodoro_state.newValue);
         }
-        const hasDataChanges = Object.keys(changes).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k) || k === 'timer_settings');
+        const hasDataChanges = Object.keys(changes).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k) || k === 'timer_settings' || k === 'timer_last_date');
         if (hasDataChanges) {
           if (this._reloadDebounce) clearTimeout(this._reloadDebounce);
           this._reloadDebounce = setTimeout(() => {
@@ -658,6 +658,17 @@ class PopupManager {
         }
       }
     });
+
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((message) => {
+        if (message && message.type === 'DATE_ROLLOVER') {
+          console.log('[Popup] 收到每日凌晨自动重置广播:', message);
+          this.updateCurrentDateDisplay();
+          this.loadAllData();
+          this.showToast('📅 已跨过零点，每日统计已自动重置', 'info');
+        }
+      });
+    }
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -3047,7 +3058,7 @@ class PopupManager {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#94a3b8';
     ctx.font = `bold 13px ${FONT_FAMILY}`;
-    ctx.fillText('Website Timer Pro v2.7.0  ⏱️', 710, footY);
+    ctx.fillText('Website Timer Pro v2.8.1  ⏱️', 710, footY);
     ctx.textAlign = 'left';
   }
 
@@ -3352,7 +3363,13 @@ class PopupManager {
   }
 
   startAutoRefresh() {
+    this.lastCheckedDate = this.getTodayKey();
     setInterval(() => {
+      const today = this.getTodayKey();
+      if (this.lastCheckedDate !== today) {
+        this.lastCheckedDate = today;
+        this.updateCurrentDateDisplay();
+      }
       this.loadAllData();
     }, 10000);
   }

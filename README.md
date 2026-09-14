@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-brightgreen.svg" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-v2.8.0-blue.svg" alt="Version 2.8.0" />
+  <img src="https://img.shields.io/badge/Version-v2.8.1-blue.svg" alt="Version 2.8.1" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-success.svg" alt="Platform" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20Only-orange.svg" alt="Privacy First" />
   <img src="https://img.shields.io/badge/Technology-Vanilla%20JS%20%26%20CSS-yellow.svg" alt="Pure Vanilla" />
@@ -23,7 +23,7 @@
 
 在攻读博士学位与开展深度科研的过程中，我们常常需要在数十个文献标签页、代码仓库与学术工具之间高频穿梭。传统时间管理扩展要么因为过频的页面切换丢失碎片时间，要么因为 MV3 后台休眠而漏算时长，或者充满刺眼的弹窗和繁重的网络上传。
 
-**网站使用时长统计器 (博士科研版) v2.8.0** 旨在提供一个**分秒必争、极致稳健、零网络依赖、高审美质感**的一站式学术生产力伴侣：
+**网站使用时长统计器 (博士科研版) v2.8.1** 旨在提供一个**分秒必争、极致稳健、零网络依赖、高审美质感**的一站式学术生产力伴侣：
 - 🔍 **超全期刊识别** 智能覆盖 Nature, Science, Cell, Elsevier, Springer, Wiley, IEEE, ACM, Oxford, Cambridge, MDPI, Frontiers, arXiv, PubMed, CNKI, 万方, 维普等全球 100+ 权威出版集团、期刊库与高校域，搭载 Dublin Core / Highwire Press / DOI 页面元数据动态学术感应。
 - 🔥 **活跃热度矩阵 2.0** 遵循 ISO-8601 周历严格对齐哲学，支持「🎓科研 / ⏱️综合 / 🎯专注度」三大光晕模式、16/26/52周伸缩、宏观看板与一键单日穿梭下钻。
 - 🛡️ **坚如磐石** 克服 Chrome MV3 Service Worker 挂起机制，采用 `chrome.alarms` 心跳保活与串行写队列，永不丢数据。

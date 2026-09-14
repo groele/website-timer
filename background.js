@@ -10,6 +10,8 @@ class WebsiteTimer {
     this.isSaving = false;
     this.currentDay = this.getTodayKey();
     this.storageQueue = Promise.resolve();
+    this.isInStorageQueue = false;
+    this.lastRolloverDate = null;
     this.dynamicAcademicDomains = new Set();
     
     this.defaultSettings = {
@@ -45,7 +47,22 @@ class WebsiteTimer {
           chrome.alarms.create('timer_heartbeat', { periodInMinutes: 1 });
         }
       });
+      this.scheduleMidnightAlarm();
     }
+  }
+
+  getNextMidnightTimestamp() {
+    const now = new Date();
+    // 设定于明天凌晨 00:00:01 唤醒，预留1秒缓冲以确保本地系统绝对跨入新的一天
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
+    return nextMidnight.getTime();
+  }
+
+  scheduleMidnightAlarm() {
+    if (!chrome.alarms) return;
+    const when = this.getNextMidnightTimestamp();
+    chrome.alarms.create('daily_midnight_alarm', { when });
+    console.log(`[网站统计] 已配置每日凌晨自动重置定时器，预计下次触发时间: ${new Date(when).toLocaleString('zh-CN')}`);
   }
 
   async syncCurrentActiveTab() {
@@ -68,10 +85,22 @@ class WebsiteTimer {
   }
 
   runInStorageQueue(task) {
+    // 🛡️ 防止队列重入死锁：如果当前已在任务执行链中，直接在当前异步上下文中执行
+    if (this.isInStorageQueue) {
+      return Promise.resolve().then(() => task());
+    }
     if (!this.storageQueue) {
       this.storageQueue = Promise.resolve();
     }
-    this.storageQueue = this.storageQueue.then(() => task()).catch((err) => {
+    this.storageQueue = this.storageQueue.then(async () => {
+      this.isInStorageQueue = true;
+      try {
+        return await task();
+      } finally {
+        this.isInStorageQueue = false;
+      }
+    }).catch((err) => {
+      this.isInStorageQueue = false;
       console.error('存储队列任务异常:', err);
     });
     return this.storageQueue;
@@ -227,7 +256,7 @@ class WebsiteTimer {
 
   async initSettings() {
     try {
-      const result = await chrome.storage.local.get(['timer_settings']);
+      const result = await chrome.storage.local.get(['timer_settings', 'timer_last_date']);
       if (result.timer_settings) {
         this.settings = { ...this.defaultSettings, ...result.timer_settings };
       } else {
@@ -236,6 +265,17 @@ class WebsiteTimer {
       const dynRes = await chrome.storage.local.get(['timer_dynamic_academic_domains']);
       if (Array.isArray(dynRes.timer_dynamic_academic_domains)) {
         dynRes.timer_dynamic_academic_domains.forEach(d => this.dynamicAcademicDomains.add(d));
+      }
+
+      // 🛡️ 启动跨日检查：对比持久化保存的上次记录日期
+      // 无论浏览器关闭了多久（哪怕数天），只要跨过了零点，启动时立即执行跨日自动重置与归档
+      const today = this.getTodayKey();
+      const lastDate = result.timer_last_date;
+      if (!lastDate) {
+        await chrome.storage.local.set({ timer_last_date: today });
+      } else if (lastDate !== today) {
+        console.log(`[网站统计] 启动检测到跨日 (${lastDate} -> ${today})，执行每日自动重置`);
+        await this.performDailyRollover(lastDate, today);
       }
     } catch (e) {
       console.error('初始化设置失败:', e);
@@ -277,9 +317,14 @@ class WebsiteTimer {
     chrome.idle.setDetectionInterval(60);
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.timer_settings) {
-        this.settings = { ...this.defaultSettings, ...changes.timer_settings.newValue };
-        this.updateBadge();
+      if (area === 'local') {
+        if (changes.timer_settings) {
+          this.settings = { ...this.defaultSettings, ...changes.timer_settings.newValue };
+        }
+        const today = this.getTodayKey();
+        if (changes[today] || changes.timer_settings) {
+          this.updateBadge();
+        }
       }
     });
 
@@ -287,6 +332,9 @@ class WebsiteTimer {
       chrome.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name === 'pomodoro_timer') {
           this.handlePomodoroComplete();
+        } else if (alarm.name === 'daily_midnight_alarm') {
+          console.log('[网站统计] 触发每日凌晨自动重置 Alarm');
+          this.handleMidnightAlarm();
         } else if (alarm.name === 'timer_heartbeat') {
           this.checkDailyRollover();
           this.forceSave();
@@ -501,6 +549,7 @@ class WebsiteTimer {
     if (timeSpent > 120000) {
       this.continuousActiveTime = 0;
       this.lastActiveTime = now;
+      await this.checkDailyRollover();
       return;
     }
 
@@ -518,15 +567,12 @@ class WebsiteTimer {
 
         const today = this.getTodayKey();
         if (today !== this.currentDay) {
-          this.currentDay = today;
-          this.continuousActiveTime = 0;
-          if (this.settings) {
-            this.settings.notifiedLimits = {};
-            await chrome.storage.local.set({ timer_settings: this.settings });
-          }
+          await this.performDailyRollover(this.currentDay, today);
         }
 
         const chunks = this.splitDurationByHourAndDay(startTime, now);
+        let hasTodayChunk = false;
+
         for (const chunk of chunks) {
           const { dateKey, hour, durationMs } = chunk;
           const result = await chrome.storage.local.get([dateKey]);
@@ -588,8 +634,19 @@ class WebsiteTimer {
           }
 
           await chrome.storage.local.set({ [dateKey]: dayData });
-          this.updateBadge(dayData);
-          this.checkLimits(domain, dayData);
+
+          // 核心修复：仅对属于当天的统计块执行角标更新与每日限额判定
+          // 彻底防止昨日跨日时间块污染今日 Badge 与今日限额！
+          if (dateKey === today) {
+            hasTodayChunk = true;
+            this.updateBadge(dayData);
+            this.checkLimits(domain, dayData);
+          }
+        }
+
+        // 如果本次保存的所有分块均属于昨日，确保今日角标依然正确展示今日实际数据
+        if (!hasTodayChunk) {
+          this.updateBadge();
         }
       } catch (error) {
         console.error('保存时间数据失败:', error);
@@ -899,18 +956,78 @@ class WebsiteTimer {
     await chrome.storage.local.set({ pomodoro_state: this.pomodoro });
   }
 
-  checkDailyRollover() {
+  async handleMidnightAlarm() {
+    const today = this.getTodayKey();
+    const prevDay = this.currentDay;
+    // 1. 如果当前有正在活跃的标签页，先将零点前的时长封存并入库至昨日
+    if (this.isUserActive && this.activeTabInfo && this.lastActiveTime && !this.settings.isPaused) {
+      await this.saveTimeSpent(true);
+    }
+    // 2. 检查并执行跨日平滑重置 (若 saveTimeSpent 已执行跨日重置则自动跳过)
+    await this.checkDailyRollover();
+    // 3. 预约下一个零点定时器
+    this.scheduleMidnightAlarm();
+  }
+
+  async checkDailyRollover() {
     const today = this.getTodayKey();
     if (today !== this.currentDay) {
-      this.currentDay = today;
-      this.continuousActiveTime = 0;
-      if (this.settings) {
-        this.settings.notifiedLimits = {};
-        chrome.storage.local.set({ timer_settings: this.settings });
-      }
-      this.resetDailyData();
-      this.updateBadge({});
+      const prevDay = this.currentDay;
+      console.log(`[网站统计] 检测到日期变更 (${prevDay} -> ${today})，执行每日跨日重置`);
+      await this.performDailyRollover(prevDay, today);
+      this.scheduleMidnightAlarm();
     }
+  }
+
+  async performDailyRollover(prevDay, today) {
+    // 🛡️ 幂等保护：今日如果已经执行过跨日重置，无需重复触发
+    if (this.lastRolloverDate === today) {
+      return;
+    }
+    return this.runInStorageQueue(async () => {
+      if (this.lastRolloverDate === today) {
+        return;
+      }
+      this.lastRolloverDate = today;
+      try {
+        console.log(`[网站统计] 执行每日凌晨自动重置流程 (${prevDay} -> ${today})...`);
+        this.currentDay = today;
+        this.continuousActiveTime = 0;
+
+        // 如果用户当前正在活跃浏览，重置计时基准为当前时间，之后产生的时长完整归入今日
+        if (this.isUserActive) {
+          this.lastActiveTime = Date.now();
+          this.lastHeartbeatTime = Date.now();
+        }
+
+        // 清空每日限额通知记录并更新持久化标记
+        if (this.settings) {
+          this.settings.notifiedLimits = {};
+          await chrome.storage.local.set({
+            timer_settings: this.settings,
+            timer_last_date: today
+          });
+        } else {
+          await chrome.storage.local.set({ timer_last_date: today });
+        }
+
+        // 按保留策略清理老旧历史数据
+        await this.resetDailyData();
+
+        // 将今日角标重置清空（0 分钟）
+        await this.updateBadge({});
+
+        // 向所有已打开的页面（Popup, Focus等）广播跨日重置事件
+        chrome.runtime.sendMessage({
+          type: 'DATE_ROLLOVER',
+          previousDate: prevDay,
+          currentDate: today
+        }).catch(() => {});
+        console.log(`[网站统计] 每日凌晨自动重置已完成，今日 (${today}) 统计周期已就绪。`);
+      } catch (err) {
+        console.error('执行每日跨日重置流程异常:', err);
+      }
+    });
   }
 
   async handlePomodoroComplete() {
@@ -941,18 +1058,18 @@ setInterval(() => {
   websiteTimer.forceSave();
 }, 15000);
 
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup.addListener(async () => {
   console.log('网站使用时长统计器已启动');
   websiteTimer.setupAlarms();
-  websiteTimer.checkDailyRollover();
-  websiteTimer.resetDailyData();
+  await websiteTimer.checkDailyRollover();
+  await websiteTimer.resetDailyData();
   websiteTimer.syncCurrentActiveTab();
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
   console.log('网站使用时长统计器已安装/重载');
   websiteTimer.setupAlarms();
-  websiteTimer.checkDailyRollover();
-  websiteTimer.resetDailyData();
+  await websiteTimer.checkDailyRollover();
+  await websiteTimer.resetDailyData();
   websiteTimer.syncCurrentActiveTab();
 });
