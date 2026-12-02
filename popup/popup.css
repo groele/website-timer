@@ -186,8 +186,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 190px;
+  overflow: hidden;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tracker-status-badge .status-domain {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tracker-status-badge .status-dot {

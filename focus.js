@@ -129,9 +129,10 @@ class FocusPageManager {
 
     // 监听键盘按键
     document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
         this.exitFocus();
-      } else if (e.code === 'Space') {
+      } else if (e.code === 'Space' && tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
         e.preventDefault();
         this.togglePomodoro();
       }
@@ -239,7 +240,9 @@ class FocusPageManager {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!this._chimeCtx) this._chimeCtx = new AudioCtx();
+      const ctx = this._chimeCtx;
+      if (ctx.state === 'suspended') ctx.resume();
       
       const playNote = (freq, startTime, duration) => {
         const osc = ctx.createOscillator();
@@ -303,9 +306,10 @@ class AmbientSoundGenerator {
     let lastOut = 0.0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
-      data[i] = (lastOut + (0.02 * white)) / 1.02;
+      const drip = Math.random() < 0.002 ? (Math.random() * 2 - 1) : 0;
+      data[i] = (lastOut + (0.08 * white) + drip) / 1.08;
       lastOut = data[i];
-      data[i] *= 3.5;
+      data[i] *= 2.2 * (0.75 + 0.25 * Math.sin(i / 1800));
     }
 
     const bufferSource = this.audioCtx.createBufferSource();
@@ -313,8 +317,9 @@ class AmbientSoundGenerator {
     bufferSource.loop = true;
 
     const filter = this.audioCtx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(800, this.audioCtx.currentTime);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, this.audioCtx.currentTime);
+    filter.Q.setValueAtTime(0.7, this.audioCtx.currentTime);
 
     this.gainNode = this.audioCtx.createGain();
     this.gainNode.gain.setValueAtTime(0.08, this.audioCtx.currentTime);

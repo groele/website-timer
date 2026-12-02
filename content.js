@@ -29,6 +29,30 @@ class PageActivityDetector {
     window.addEventListener('blur', () => {
       this.reportActivity();
     });
+
+    window.addEventListener('popstate', () => this.scheduleNavigationReport());
+    window.addEventListener('hashchange', () => this.scheduleNavigationReport());
+    const notifyNavigation = () => this.scheduleNavigationReport();
+    const wrapHistory = (name) => {
+      const original = history[name];
+      if (typeof original !== 'function' || original.__websiteTimerWrapped) return;
+      const wrapped = function () {
+        try {
+          return original.apply(this, arguments);
+        } finally {
+          notifyNavigation();
+        }
+      };
+      wrapped.__websiteTimerWrapped = true;
+      try { history[name] = wrapped; } catch (e) {}
+    };
+    wrapHistory('pushState');
+    wrapHistory('replaceState');
+  }
+
+  scheduleNavigationReport() {
+    clearTimeout(this._navTimer);
+    this._navTimer = setTimeout(() => this.reportActivity(), 300);
   }
 
   handleUserActivity() {
@@ -39,30 +63,22 @@ class PageActivityDetector {
 
   checkIsAcademicPage() {
     try {
-      // 1. 国际主流学术期刊与出版平台元数据标准 (Highwire Press, Dublin Core, PRISM)
+      // 只认论文页才会带的 Highwire citation 元数据和 DOI，不用 og:type、Dublin Core 或公式引擎。
       const hasCitationMeta = !!document.querySelector(
-        'meta[name^="citation_"], meta[name^="dc."], meta[name^="prism."], meta[property^="og:type"][content="article"]'
+        'meta[name^="citation_"], meta[name="doi" i], meta[name="citation_doi" i]'
       );
       if (hasCitationMeta) return true;
 
-      // 2. 国际标准数字对象唯一标识符 (DOI 链接或属性)
-      const hasDoi = !!document.querySelector('a[href*="doi.org/10."], [data-doi], meta[name="doi"]');
-      if (hasDoi) return true;
-
-      // 3. 科技论文数学公式排版渲染引擎 (ArXiv, 数理及计算机期刊论文)
-      if (window.MathJax || window.katex) return true;
-
-      return false;
+      const hasDoi = !!document.querySelector('a[href*="doi.org/10."], [data-doi]');
+      return hasDoi;
     } catch {
       return false;
     }
   }
 
   reportActivity() {
-    const now = Date.now();
-    const timeSinceLastActivity = now - this.lastActivityTime;
-    // 30 秒内有鼠标/键盘/滚轮/点击操作且页面在前台可视，才判定为真实活跃操作
-    const isActivelyUsing = this.isPageVisible && (timeSinceLastActivity < 30000);
+    // 前台可见就继续计时。人离开电脑由后台的 idle 判断，静止阅读不应停表。
+    const isActivelyUsing = this.isPageVisible;
 
     try {
       if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) {
@@ -112,8 +128,9 @@ class PageActivityDetector {
   }
 
   // 在网页顶部优雅注入温柔提醒 Banner (采用 Shadow DOM 确保100%样式隔离)
-  showInPageBanner({ domain, currentMins, limitMins, percent }) {
-    if (document.getElementById('website-timer-banner-host')) return;
+  showInPageBanner({ domain, currentMins, limitMins, percent, kind }) {
+    const existing = document.getElementById('website-timer-banner-host');
+    if (existing) existing.remove();
 
     const host = document.createElement('div');
     host.id = 'website-timer-banner-host';
@@ -121,15 +138,21 @@ class PageActivityDetector {
 
     const shadow = host.attachShadow({ mode: 'open' });
 
-    const isFull = percent >= 100;
-    const bgGradient = isFull ? 
-      'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' : 
-      'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+    const isFocus = kind === 'focus';
+    const isFull = !isFocus && percent >= 100;
+    const bgGradient = isFocus
+      ? 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)'
+      : (isFull
+        ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
+        : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)');
 
-    const icon = isFull ? '🛑' : '⚠️';
-    const text = isFull ?
-      `【时长限制】您在 ${domain} 的每日额度 (${limitMins}分钟) 已用尽！请注意休息。` :
-      `【时长提醒】您在 ${domain} 已使用 ${currentMins} / ${limitMins} 分钟 (${percent}%)。`;
+    const safeDomain = String(domain || '').replace(/[&<>"']/g, '');
+    const icon = isFocus ? '🎯' : (isFull ? '🛑' : '⚠️');
+    const text = isFocus
+      ? `【专注钟】正在专注中，建议先回到科研与写作。当前页面：${safeDomain}`
+      : (isFull
+        ? `【时长限制】${safeDomain} 的每日额度 (${limitMins}分钟) 已用尽，请注意休息。`
+        : `【时长提醒】${safeDomain} 已使用 ${currentMins} / ${limitMins} 分钟 (${percent}%)。`);
 
     shadow.innerHTML = `
       <style>

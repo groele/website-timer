@@ -16,7 +16,7 @@
         <div class="brand">
           <span class="brand-icon">⏱️</span>
           <span class="brand-title">网页计时器</span>
-          <span class="brand-tag">博士科研版 v2.8.1</span>
+          <span class="brand-tag">博士科研版 v2.9.0</span>
         </div>
         <div id="trackerStatusBadge" class="tracker-status-badge" title="系统实时心跳监测状态">🟢 监测中</div>
       </div>
@@ -49,7 +49,7 @@
           style="background: linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(168,85,247,0.15) 100%); border: 1px solid rgba(99,102,241,0.25); margin-bottom: 12px; padding: 12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <span style="font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px;">
-              <span>🎯</span> 本周学术科研研读目标
+              <span>🎯</span> 本周科研与工作目标
             </span>
             <span id="weeklyGoalProgressText" style="font-size:12px; font-weight:600; color:var(--primary);">0.0 / 20 小时
               (0%)</span>
@@ -116,8 +116,8 @@
             <div class="card-icon">⚡</div>
             <div class="card-info">
               <div class="card-label">专注得分</div>
-              <div class="card-value" id="metricFocusScore">100分</div>
-              <div class="card-subtext" id="metricScoreRating">高效专注</div>
+              <div class="card-value" id="metricFocusScore">--</div>
+              <div class="card-subtext" id="metricScoreRating">暂无数据</div>
             </div>
           </div>
         </div>
@@ -313,7 +313,7 @@
 
           <div class="streak-box">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <div class="streak-count" style="margin-bottom:0;">🔥 连续自律打卡 <span id="streakDaysVal">1</span> 天</div>
+              <div class="streak-count" style="margin-bottom:0;">🔥 连续活跃打卡 <span id="streakDaysVal">0</span> 天</div>
               <span id="nextLevelText" style="font-size:12px; font-weight:600; opacity:0.85;">下一等级: 科研学霸 (还需6天)</span>
             </div>
             <div class="progress-track"
@@ -484,9 +484,9 @@
         <div class="section-card">
           <div class="card-header-title">
             <span class="header-icon">🎯</span>
-            <h3>本周学术科研目标时长</h3>
+            <h3>本周科研与工作目标时长</h3>
           </div>
-          <p class="section-desc">设定每周希望投入学术研读与工作学习的目标小时数。</p>
+          <p class="section-desc">按自然周（周一起）统计学术研读与工作学习时长。</p>
           <div class="form-row">
             <select id="weeklyGoalSelect" class="form-select">
               <option value="10">每周 10 小时 (轻度研读)</option>
@@ -523,6 +523,7 @@
           <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
             <span>Chrome 本地存储已用: <strong id="storageUsedText">-- KB</strong></span>
             <span>历史记录跨度: <strong id="storageSpanText">-- 天</strong></span>
+            <span id="storageQuotaHint" style="color:var(--text-muted);">刻度 100MB</span>
           </div>
           <div class="progress-track"
             style="height:6px; background:rgba(0,0,0,0.15); border-radius:3px; overflow:hidden;">
@@ -615,7 +616,7 @@
           </select>
         </div>
         <div class="detail-chart-box">
-          <div class="detail-chart-title">近7天每日浏览趋势</div>
+          <div class="detail-chart-title" id="detailChartTitle">近7天每日浏览趋势</div>
           <svg id="detailChartSvg" viewBox="0 0 280 80"></svg>
         </div>
         <div id="detailTimelineBox" class="detail-timeline-box" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color, rgba(255,255,255,0.1));">
@@ -625,6 +626,9 @@
         <div class="detail-note-box"
           style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color, rgba(255,255,255,0.1));">
           <div class="detail-chart-title" style="margin-bottom: 6px;">📝 网站科研备注 / 课题笔记</div>
+          <div class="form-inline-group" style="margin-bottom: 8px;">
+            <input type="text" id="detailTagsInput" placeholder="课题标签，逗号分隔，如 #Diffusion模型, #NeurIPS投稿" style="flex:1;">
+          </div>
           <div class="form-inline-group">
             <input type="text" id="detailNoteInput" placeholder="记录如：arXiv论文研读/项目代码库..." style="flex:1;">
             <button id="saveDetailNoteBtn" class="btn btn-primary btn-sm">保存</button>
@@ -695,6 +699,7 @@
     </div>
   </div>
 
+  <script src="../shared/domainRules.js"></script>
   <script src="popup.js"></script>
 </body>
 

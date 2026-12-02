@@ -1,4 +1,9 @@
 // 网站使用时长统计后台脚本 (博士科研专属增强版)
+importScripts('shared/domainRules.js');
+
+const SESSION_KEY = 'timer_active_session';
+const MAX_UNSAVED_GAP_MS = 120000;
+const TIMELINE_LIMIT = 400;
 
 class WebsiteTimer {
   constructor() {
@@ -10,10 +15,11 @@ class WebsiteTimer {
     this.isSaving = false;
     this.currentDay = this.getTodayKey();
     this.storageQueue = Promise.resolve();
-    this.isInStorageQueue = false;
+    this.queueDepth = 0;
     this.lastRolloverDate = null;
     this.dynamicAcademicDomains = new Set();
-    
+    this.pomodoro = null;
+
     this.defaultSettings = {
       blackList: ['newtab', 'extensions', 'devtools', 'localhost', '127.0.0.1'],
       minTimeThreshold: 5000,
@@ -28,16 +34,26 @@ class WebsiteTimer {
       customCategories: {},
       notifiedLimits: {},
       pomoBlockDistract: false,
-      siteNotes: {}
+      siteNotes: {},
+      siteTags: {},
+      weeklyAcademicGoalHours: 20,
+      theme: 'sunset'
     };
 
     this.settings = { ...this.defaultSettings };
-    this.initSettings();
-    this.initPomodoro();
+    this.ready = this.bootstrap();
     this.setupAlarms();
     this.initializeEventListeners();
-    this.updateBadge();
-    this.syncCurrentActiveTab();
+    this.ready.then(() => {
+      this.updateBadge();
+      this.syncCurrentActiveTab();
+    });
+  }
+
+  async bootstrap() {
+    await this.initSettings();
+    await this.initPomodoro();
+    await this.restoreSession();
   }
 
   setupAlarms() {
@@ -53,7 +69,6 @@ class WebsiteTimer {
 
   getNextMidnightTimestamp() {
     const now = new Date();
-    // 设定于明天凌晨 00:00:01 唤醒，预留1秒缓冲以确保本地系统绝对跨入新的一天
     const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
     return nextMidnight.getTime();
   }
@@ -62,14 +77,17 @@ class WebsiteTimer {
     if (!chrome.alarms) return;
     const when = this.getNextMidnightTimestamp();
     chrome.alarms.create('daily_midnight_alarm', { when });
-    console.log(`[网站统计] 已配置每日凌晨自动重置定时器，预计下次触发时间: ${new Date(when).toLocaleString('zh-CN')}`);
   }
 
   async syncCurrentActiveTab() {
     try {
+      if (this.settings.isPaused) return;
       const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       if (tabs && tabs.length > 0 && tabs[0].id) {
-        await this.handleTabChange(tabs[0].id);
+        const win = await chrome.windows.get(tabs[0].windowId);
+        if (win && win.focused) {
+          await this.handleTabChange(tabs[0].id);
+        }
       }
     } catch (e) {
       console.log('同步活动标签页失败:', e);
@@ -84,174 +102,45 @@ class WebsiteTimer {
     return `${year}-${month}-${day}`;
   }
 
+  // 所有外部写入都排到同一条链上。队列内部要再写存储时，调用方应直接执行，不要再次入队。
   runInStorageQueue(task) {
-    // 🛡️ 防止队列重入死锁：如果当前已在任务执行链中，直接在当前异步上下文中执行
-    if (this.isInStorageQueue) {
-      return Promise.resolve().then(() => task());
-    }
-    if (!this.storageQueue) {
-      this.storageQueue = Promise.resolve();
-    }
-    this.storageQueue = this.storageQueue.then(async () => {
-      this.isInStorageQueue = true;
+    const job = this.storageQueue.then(async () => {
+      this.queueDepth += 1;
       try {
         return await task();
       } finally {
-        this.isInStorageQueue = false;
+        this.queueDepth -= 1;
       }
-    }).catch((err) => {
-      this.isInStorageQueue = false;
-      console.error('存储队列任务异常:', err);
     });
-    return this.storageQueue;
+    this.storageQueue = job.then(() => undefined, () => undefined);
+    return job;
+  }
+
+  getPendingMs() {
+    if (this.settings.isPaused || !this.isUserActive || !this.lastActiveTime || !this.activeTabInfo) return 0;
+    const gap = Date.now() - this.lastActiveTime;
+    if (gap <= 0) return 0;
+    return Math.min(gap, MAX_UNSAVED_GAP_MS);
   }
 
   extractDomain(url) {
-    try {
-      if (!url || typeof url !== 'string') return null;
-      const urlObj = new URL(url);
-      const ignoredProtocols = ['chrome:', 'chrome-extension:', 'edge:', 'about:', 'file:', 'data:', 'blob:', 'javascript:', 'view-source:', 'brave:', 'opera:'];
-      if (ignoredProtocols.includes(urlObj.protocol)) {
-        return null;
-      }
-      let host = (urlObj.hostname || '').replace(/^www\./, '').trim().toLowerCase();
-      if (!host) return null;
-
-      if (this.settings.subdomainGrouping) {
-        const parts = host.split('.');
-        const doubleTlds = ['com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'co.uk', 'org.uk', 'ac.uk', 'co.jp'];
-        const lastTwo = parts.slice(-2).join('.');
-        if (doubleTlds.includes(lastTwo) && parts.length > 3) {
-          host = parts.slice(-3).join('.');
-        } else if (!doubleTlds.includes(lastTwo) && parts.length > 2) {
-          host = parts.slice(-2).join('.');
-        }
-      }
-      return host;
-    } catch {
-      return null;
-    }
+    const host = DomainRules.normalizeHost(DomainRules.recoverHttpUrl(url));
+    if (!host || this.isBlacklisted(host)) return null;
+    return DomainRules.collapseHost(host, !!this.settings.subdomainGrouping);
   }
 
-  // 🎓 智能判定是否属于学术科研平台/期刊 (多学科顶刊、出版集团、预印本、高校、元数据动态识别)
   isAcademicDomain(domain) {
-    if (!domain) return false;
-    const d = domain.toLowerCase();
-
-    // 1. 用户自定义覆盖 (最高优先级)
-    if (this.settings?.customCategories && this.settings.customCategories[d]) {
-      return this.settings.customCategories[d] === 'academic';
-    }
-
-    // 2. 页面元数据动态探测成果缓存 (通过 Content Script 检测到 DOI/Citation Meta 的站点)
-    if (this.dynamicAcademicDomains && this.dynamicAcademicDomains.has(d)) {
-      return true;
-    }
-
-    // 3. 全球高校、科研院所顶级域名与组织后缀通用正则
-    // 覆盖: .edu, .edu.cn, .ac.uk, .ac.jp, .ac.kr, .edu.hk, .edu.tw, .edu.sg, .edu.au, .ac.in, .res.in, .cas.cn, .cstnet.cn 等
-    if (
-      /(\.edu|\.ac)(\.[a-z]{2,3})?$/i.test(d) ||
-      /\.(cas|cstnet)\.cn$/i.test(d) ||
-      /\.res\.in$/i.test(d) ||
-      /^(uni-|univ-)/i.test(d)
-    ) {
-      return true;
-    }
-
-    // 4. 国际与国内主流学术期刊出版商、预印本库、文献检索、顶会及科研工具库
-    const academicPublishers = [
-      // 顶级多学科与医学/生命科学期刊出版商 (Top Journals & Medical/Life Sciences)
-      'nature.com', 'science.org', 'sciencemag.org', 'cell.com', 'thelancet.com', 'nejm.org',
-      'jamanetwork.com', 'bmj.com', 'pnas.org', 'plos.org', 'elifesciences.org', 'biomedcentral.com',
-      // 全球主流综合学术出版集团 (Major International Publishers)
-      'sciencedirect.com', 'elsevier.com', 'springer.com', 'springeropen.com', 'link.springer.com',
-      'wiley.com', 'onlinelibrary.wiley.com', 'oup.com', 'academic.oup.com', 'cambridge.org',
-      'tandfonline.com', 'sagepub.com', 'emerald.com', 'degruyter.com', 'brill.com', 'karger.com',
-      'liebertpub.com', 'worldscientific.com', 'thieme-connect.com', 'thieme.com', 'portlandpress.com',
-      'edpsciences.org', 'mdpi.com', 'frontiersin.org', 'hindawi.com', 'benthamscience.com',
-      'royalsocietypublishing.org', 'annualreviews.org',
-      // 理工类顶尖学会与出版社 (STEM Societies)
-      'ieee.org', 'ieeexplore.ieee.org', 'acm.org', 'dl.acm.org', 'iop.org', 'iopscience.iop.org',
-      'aps.org', 'journals.aps.org', 'acs.org', 'pubs.acs.org', 'rsc.org', 'pubs.rsc.org',
-      'aip.org', 'pubs.aip.org', 'siam.org', 'ams.org', 'opticaopen.org',
-      // 预印本与开放仓储系统 (Preprints & Repositories)
-      'arxiv.org', 'ar5iv.labs.arxiv.org', 'biorxiv.org', 'medrxiv.org', 'chemrxiv.org', 'ssrn.com',
-      'osf.io', 'researchsquare.com', 'techrxiv.org', 'preprints.org', 'zenodo.org', 'figshare.com',
-      'datadryad.org', 'hal.science', 'archives-ouvertes.fr', 'philarchive.org', 'socarxiv.org', 'lingbuzz.net',
-      // 文献索引、引文网络与智能科研引擎 (Indexing, Citations & AI Discovery)
-      'scholar.google.com', 'scholar.google.cn', 'ncbi.nlm.nih.gov', 'pubmed.gov', 'europepmc.org',
-      'semanticscholar.org', 'webofscience.com', 'clarivate.com', 'scopus.com', 'dimensions.ai',
-      'crossref.org', 'doaj.org', 'dblp.org', 'openalex.org', 'lens.org', 'scite.ai', 'connectedpapers.com',
-      'researchrabbit.ai', 'researchrabbitapp.com', 'litmaps.com', 'consensus.app', 'elicit.org', 'elicit.com',
-      'scispace.com', 'typeset.io', 'undermind.ai', 'researchgate.net', 'academia.edu', 'jstor.org',
-      'muse.jhu.edu', 'openreview.net', 'arxiv-vanity.com',
-      // 中文核心期刊与国家科技数据库 (Chinese Academic & Research Portals)
-      'cnki.net', 'cnki.com.cn', 'wanfangdata.com.cn', 'wanfangdata.com', 'cqvip.com', 'cqvip.net',
-      'chaoxing.com', 'duxiu.com', 'cas.cn', 'cas.ac.cn', 'nstl.gov.cn', 'sciencenet.cn', 'cspm.com.cn',
-      'cssci.nju.edu.cn', 'xueshu.baidu.com',
-      // 计算机与人工智能顶会 (Top CS/AI Conferences)
-      'neurips.cc', 'icml.cc', 'iclr.cc', 'cvpr.thecvf.com', 'aclweb.org', 'usenix.org', 'distill.pub',
-      'paperswithcode.com', 'wandb.ai', 'huggingface.co',
-      // 学术写作、公式排版与文献管理 (Academic Writing & Reference Tools)
-      'overleaf.com', 'zotero.org', 'mendeley.com', 'mathpix.com', 'wolframalpha.com', 'chatpdf.com',
-      'notebooklm.google', 'notebooklm.google.com', 'deepl.com', 'quillbot.com', 'grammarly.com',
-      // 前沿 AI 科研大模型辅助 (Research Large Models)
-      'chatgpt.com', 'openai.com', 'claude.ai', 'anthropic.com', 'deepseek.com', 'kimi.ai', 'moonshot.cn',
-      'perplexity.ai', 'poe.com', 'groq.com', 'openrouter.ai', 'doubao.com', 'yuanbao.tencent.com'
-    ];
-
-    return academicPublishers.some(p => d === p || d.endsWith('.' + p));
+    return DomainRules.classifyDomain(domain, {
+      customCategories: this.settings?.customCategories,
+      dynamicAcademicDomains: this.dynamicAcademicDomains
+    }) === 'academic';
   }
 
-  // 自动推断网站分类 (基于常用学术、开发、娱乐网站数据库)
   getDomainCategory(domain) {
-    if (!domain) return 'other';
-    
-    if (this.settings.customCategories && this.settings.customCategories[domain]) {
-      return this.settings.customCategories[domain];
-    }
-
-    if (this.isAcademicDomain(domain)) {
-      return 'academic';
-    }
-
-    const categories = {
-      work: [
-        'github.com', 'stackoverflow.com', 'gitee.com', 'v2ex.com', 'juejin.cn',
-        'csdn.net', 'cnblogs.com', 'gitlab.com', 'notion.so', 'feishu.cn',
-        'dingtalk.com', 'docs.qq.com', 'yuque.com', 'segmentfault.com', 'leetcode.cn',
-        'leetcode.com', 'w3schools.com', 'w3school.com.cn', 'developer.mozilla.org', 'figma.com', 'npmjs.com',
-        'github.io', 'gitee.io', 'replicate.com', 'modal.com', 'kaggle.com', 'replit.com', 'codepen.io'
-      ],
-      social: [
-        'weibo.com', 'twitter.com', 'x.com', 'facebook.com', 'instagram.com',
-        'linkedin.com', 'reddit.com', 'tieba.baidu.com', 'douban.com', 'xiaohongshu.com',
-        'qq.com', 'weixin.qq.com', 'threads.net', 'discord.com'
-      ],
-      video: [
-        'youtube.com', 'bilibili.com', 'netflix.com', 'iqiyi.com', 'v.qq.com',
-        'youku.com', 'tiktok.com', 'douyin.com', 'twitch.tv', 'kuaishou.com',
-        'mgtv.com', 'acfun.cn'
-      ],
-      shopping: [
-        'taobao.com', 'jd.com', 'tmall.com', 'pinduoduo.com', 'amazon.com',
-        'vip.com', 'suning.com', 'xianyu.com', 'ebay.com'
-      ],
-      news: [
-        'zhihu.com', 'news.qq.com', 'toutiao.com', '163.com', 'sina.com.cn',
-        'hupu.com', 'sspai.com', '36kr.com', 'ithome.com', 'solidot.org',
-        'bbc.com', 'cnn.com', 'wsj.com'
-      ]
-    };
-
-    for (const [cat, domains] of Object.entries(categories)) {
-      if (domains.some(d => domain === d || domain.endsWith('.' + d))) {
-        return cat;
-      }
-    }
-
-    return 'other';
+    return DomainRules.classifyDomain(domain, {
+      customCategories: this.settings?.customCategories,
+      dynamicAcademicDomains: this.dynamicAcademicDomains
+    });
   }
 
   async initSettings() {
@@ -263,18 +152,16 @@ class WebsiteTimer {
         await chrome.storage.local.set({ timer_settings: this.defaultSettings });
       }
       const dynRes = await chrome.storage.local.get(['timer_dynamic_academic_domains']);
-      if (Array.isArray(dynRes.timer_dynamic_academic_domains)) {
-        dynRes.timer_dynamic_academic_domains.forEach(d => this.dynamicAcademicDomains.add(d));
-      }
+      this.dynamicAcademicDomains = new Set(
+        Array.isArray(dynRes.timer_dynamic_academic_domains) ? dynRes.timer_dynamic_academic_domains : []
+      );
+      this.reconcileDynamicAcademic(false);
 
-      // 🛡️ 启动跨日检查：对比持久化保存的上次记录日期
-      // 无论浏览器关闭了多久（哪怕数天），只要跨过了零点，启动时立即执行跨日自动重置与归档
       const today = this.getTodayKey();
       const lastDate = result.timer_last_date;
       if (!lastDate) {
         await chrome.storage.local.set({ timer_last_date: today });
       } else if (lastDate !== today) {
-        console.log(`[网站统计] 启动检测到跨日 (${lastDate} -> ${today})，执行每日自动重置`);
         await this.performDailyRollover(lastDate, today);
       }
     } catch (e) {
@@ -282,24 +169,105 @@ class WebsiteTimer {
     }
   }
 
+  reconcileDynamicAcademic(persist = true) {
+    const custom = this.settings?.customCategories || {};
+    let changed = false;
+    Object.entries(custom).forEach(([domain, category]) => {
+      if (category !== 'academic' && this.dynamicAcademicDomains.has(domain)) {
+        this.dynamicAcademicDomains.delete(domain);
+        changed = true;
+      }
+    });
+    if (changed && persist) {
+      chrome.storage.local.set({
+        timer_dynamic_academic_domains: Array.from(this.dynamicAcademicDomains)
+      }).catch(() => {});
+    }
+  }
+
   isBlacklisted(domain) {
     if (!domain) return true;
-    if (this.settings.isPaused) return true;
-    return this.settings.blackList.some(item => {
-      const trimmed = item.trim().toLowerCase();
-      return trimmed && (domain.toLowerCase() === trimmed || domain.toLowerCase().includes(trimmed));
-    });
+    return (this.settings.blackList || []).some((item) => DomainRules.matchesDomainRule(domain, item));
+  }
+
+  async patchSettings(partial) {
+    const work = async () => {
+      const res = await chrome.storage.local.get(['timer_settings']);
+      const merged = { ...this.defaultSettings, ...(res.timer_settings || {}), ...partial };
+      this.settings = merged;
+      await chrome.storage.local.set({ timer_settings: merged });
+    };
+    if (this.queueDepth > 0) return work();
+    return this.runInStorageQueue(work);
+  }
+
+  persistSession() {
+    const payload = {
+      domain: this.activeTabInfo?.domain || null,
+      url: this.activeTabInfo?.url || '',
+      title: this.activeTabInfo?.title || '',
+      tabId: this.activeTabInfo?.tabId || null,
+      lastActiveTime: this.lastActiveTime,
+      lastHeartbeatTime: this.lastHeartbeatTime,
+      isUserActive: this.isUserActive,
+      continuousActiveTime: this.continuousActiveTime
+    };
+    chrome.storage.local.set({ [SESSION_KEY]: payload }).catch(() => {});
+  }
+
+  suspendTracking() {
+    this.isUserActive = false;
+    this.lastActiveTime = null;
+    this.lastHeartbeatTime = null;
+    this.persistSession();
+  }
+
+  async restoreSession() {
+    try {
+      const res = await chrome.storage.local.get([SESSION_KEY]);
+      const session = res[SESSION_KEY];
+      if (!session || !session.isUserActive || !session.lastActiveTime || !session.domain) return;
+      if (this.settings.isPaused) {
+        this.suspendTracking();
+        return;
+      }
+      this.activeTabInfo = {
+        domain: session.domain,
+        url: session.url || '',
+        title: session.title || session.domain,
+        tabId: session.tabId
+      };
+      this.lastActiveTime = session.lastActiveTime;
+      this.lastHeartbeatTime = session.lastHeartbeatTime || session.lastActiveTime;
+      this.isUserActive = true;
+      this.continuousActiveTime = session.continuousActiveTime || 0;
+      await this.saveTimeSpent(true);
+      this.suspendTracking();
+    } catch (e) {
+      console.error('恢复未落盘会话失败:', e);
+    }
   }
 
   initializeEventListeners() {
-    chrome.tabs.onActivated.addListener((activeInfo) => {
+    chrome.tabs.onActivated.addListener(async (activeInfo) => {
+      try {
+        const win = await chrome.windows.get(activeInfo.windowId);
+        if (!win || !win.focused) return;
+      } catch {
+        return;
+      }
       this.handleTabChange(activeInfo.tabId);
     });
 
-    chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-      if (changeInfo.status === 'complete' && tab.active) {
-        this.handleTabChange(tabId);
+    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+      if (changeInfo.status !== 'complete' || !tab.active) return;
+      try {
+        const win = await chrome.windows.get(tab.windowId);
+        if (!win || !win.focused) return;
+      } catch {
+        return;
       }
+      this.handleTabChange(tabId);
     });
 
     chrome.windows.onFocusChanged.addListener((windowId) => {
@@ -317,14 +285,38 @@ class WebsiteTimer {
     chrome.idle.setDetectionInterval(60);
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local') {
-        if (changes.timer_settings) {
-          this.settings = { ...this.defaultSettings, ...changes.timer_settings.newValue };
+      if (area !== 'local') return;
+      if (changes.timer_settings) {
+        const wasPaused = !!this.settings.isPaused;
+        const next = changes.timer_settings.newValue;
+        if (!next) {
+          this.settings = { ...this.defaultSettings };
+          this.dynamicAcademicDomains = new Set();
+          this.activeTabInfo = null;
+          this.continuousActiveTime = 0;
+          this.suspendTracking();
+        } else {
+          const wasGrouped = !!(changes.timer_settings.oldValue && changes.timer_settings.oldValue.subdomainGrouping);
+          this.settings = { ...this.defaultSettings, ...next };
+          this.reconcileDynamicAcademic(true);
+          if (!wasGrouped && this.settings.subdomainGrouping) {
+            this.regroupHistory();
+          }
+          if (!wasPaused && this.settings.isPaused) {
+            this.saveTimeSpent(true);
+          } else if (wasPaused && !this.settings.isPaused) {
+            this.syncCurrentActiveTab();
+          }
         }
-        const today = this.getTodayKey();
-        if (changes[today] || changes.timer_settings) {
-          this.updateBadge();
-        }
+      }
+      if (changes.timer_dynamic_academic_domains) {
+        const next = changes.timer_dynamic_academic_domains.newValue;
+        this.dynamicAcademicDomains = new Set(Array.isArray(next) ? next : []);
+        this.reconcileDynamicAcademic(false);
+      }
+      const today = this.getTodayKey();
+      if (changes[today] || changes.timer_settings) {
+        this.updateBadge();
       }
     });
 
@@ -333,7 +325,6 @@ class WebsiteTimer {
         if (alarm.name === 'pomodoro_timer') {
           this.handlePomodoroComplete();
         } else if (alarm.name === 'daily_midnight_alarm') {
-          console.log('[网站统计] 触发每日凌晨自动重置 Alarm');
           this.handleMidnightAlarm();
         } else if (alarm.name === 'timer_heartbeat') {
           this.checkDailyRollover();
@@ -346,8 +337,8 @@ class WebsiteTimer {
       chrome.commands.onCommand.addListener((command) => {
         if (command === 'open-focus-mode') {
           chrome.windows.create({
-            url: 'focus.html',
-            type: 'popup',
+            url: chrome.runtime.getURL('focus.html'),
+            type: 'normal',
             state: 'fullscreen'
           });
         }
@@ -358,41 +349,16 @@ class WebsiteTimer {
       if (!message) return true;
 
       if (message.type === 'PAGE_ACTIVITY_STATUS') {
-        if (message.data && sender.tab && this.activeTabInfo && sender.tab.id === this.activeTabInfo.tabId) {
-          if (message.data.title) {
-            this.activeTabInfo.title = message.data.title;
-          }
-          if (message.data.isAcademic && this.activeTabInfo.domain) {
-            const dom = this.activeTabInfo.domain;
-            if (!this.dynamicAcademicDomains.has(dom)) {
-              this.dynamicAcademicDomains.add(dom);
-              chrome.storage.local.set({
-                timer_dynamic_academic_domains: Array.from(this.dynamicAcademicDomains)
-              }).catch(() => {});
-            }
-          }
-          if (message.data.isActive) {
-            this.lastHeartbeatTime = Date.now();
-            if (!this.isUserActive) {
-              this.isUserActive = true;
-              this.lastActiveTime = Date.now();
-            }
-          } else {
-            if (this.isUserActive) {
-              this.saveTimeSpent(true);
-              this.isUserActive = false;
-              this.lastActiveTime = null;
-              this.lastHeartbeatTime = null;
-            }
-          }
-        }
+        this.handlePageActivity(message, sender);
         sendResponse({ success: true });
       } else if (message.type === 'GET_TRACKER_STATUS') {
         sendResponse({
           success: true,
-          isUserActive: this.isUserActive,
+          isUserActive: this.isUserActive && !this.settings.isPaused,
+          isPaused: !!this.settings.isPaused,
           lastHeartbeatTime: this.lastHeartbeatTime,
-          activeDomain: this.activeTabInfo?.domain || null
+          activeDomain: this.activeTabInfo?.domain || null,
+          pendingMs: this.getPendingMs()
         });
         return true;
       } else if (message.type === 'POMODORO_SET_PRESET') {
@@ -404,65 +370,282 @@ class WebsiteTimer {
       } else if (message.type === 'POMODORO_RESET') {
         this.resetPomodoro().then(() => sendResponse({ success: true }));
         return true;
+      } else if (message.type === 'TRACKER_RESET') {
+        this.dynamicAcademicDomains = new Set();
+        this.activeTabInfo = null;
+        this.continuousActiveTime = 0;
+        this.suspendTracking();
+        sendResponse({ success: true });
       }
       return true;
     });
   }
 
+  handlePageActivity(message, sender) {
+    if (!message.data || !sender.tab || !this.lastTrackedTabId || sender.tab.id !== this.lastTrackedTabId) {
+      return;
+    }
+    const reportedDomain = message.data.url ? this.extractDomain(message.data.url) : null;
+    const blockedHost = message.data.url
+      && !reportedDomain
+      && DomainRules.normalizeHost(DomainRules.recoverHttpUrl(message.data.url));
+    if (blockedHost) {
+      const url = message.data.url;
+      const title = message.data.title;
+      const tabId = sender.tab.id;
+      const isActive = !!message.data.isActive;
+      this._navChain = (this._navChain || Promise.resolve())
+        .then(() => this.followReportedNavigation(url, title, tabId, isActive))
+        .catch((error) => console.error('页面内跳转结算失败:', error));
+      return;
+    }
+    if (!this.activeTabInfo) {
+      if (reportedDomain && message.data.isActive && !this.settings.isPaused) {
+        const url = message.data.url;
+        const title = message.data.title;
+        const tabId = sender.tab.id;
+        this._navChain = (this._navChain || Promise.resolve())
+          .then(() => this.followReportedNavigation(url, title, tabId, true))
+          .catch((error) => console.error('页面内跳转结算失败:', error));
+      }
+      return;
+    }
+    if (message.data.title) {
+      this.activeTabInfo.title = message.data.title;
+    }
+    if (reportedDomain && reportedDomain !== this.activeTabInfo.domain) {
+      const url = message.data.url;
+      const title = message.data.title;
+      const tabId = sender.tab.id;
+      const isActive = !!message.data.isActive;
+      this._navChain = (this._navChain || Promise.resolve())
+        .then(() => this.followReportedNavigation(url, title, tabId, isActive))
+        .catch((error) => console.error('页面内跳转结算失败:', error));
+      return;
+    }
+    if (message.data.url) this.activeTabInfo.url = message.data.url;
+
+    if (message.data.isAcademic && this.activeTabInfo.domain) {
+      this.rememberDynamicAcademic(this.activeTabInfo.domain);
+    }
+    if (this.settings.isPaused) return;
+
+    if (message.data.isActive) {
+      this.lastHeartbeatTime = Date.now();
+      if (!this.isUserActive || !this.lastActiveTime) {
+        this.isUserActive = true;
+        this.lastActiveTime = Date.now();
+        this.persistSession();
+      }
+    } else if (this.lastActiveTime) {
+      this.saveTimeSpent(true);
+    }
+  }
+
+  rememberDynamicAcademic(domain) {
+    if (!domain || this.dynamicAcademicDomains.has(domain) || this.dynamicAcademicDomains.size >= 300) return;
+    const custom = this.settings?.customCategories?.[domain];
+    if (custom !== undefined && custom !== 'academic') return;
+    if (DomainRules.classifyBuiltIn(domain) !== 'other') return;
+    this.dynamicAcademicDomains.add(domain);
+    chrome.storage.local.set({
+      timer_dynamic_academic_domains: Array.from(this.dynamicAcademicDomains)
+    }).catch(() => {});
+  }
+
+  async followReportedNavigation(url, title, tabId, isActive) {
+    const domain = this.extractDomain(url);
+    if (!domain) {
+      if (this.lastActiveTime) await this.saveTimeSpent(true);
+      this.activeTabInfo = null;
+      this.suspendTracking();
+      return;
+    }
+    if (this.activeTabInfo && domain === this.activeTabInfo.domain) {
+      if (url) this.activeTabInfo.url = url;
+      if (title) this.activeTabInfo.title = title;
+      return;
+    }
+    if (this.lastActiveTime) await this.saveTimeSpent(true);
+    if (this.isBlacklisted(domain) || this.settings.isPaused) {
+      this.activeTabInfo = null;
+      this.suspendTracking();
+      return;
+    }
+    await this.recordVisit(domain, title);
+    this.activeTabInfo = { domain, url, title: title || domain, tabId };
+    if (isActive && !this.settings.isPaused) {
+      this.lastActiveTime = Date.now();
+      this.lastHeartbeatTime = Date.now();
+      this.isUserActive = true;
+      this.persistSession();
+    } else {
+      this.suspendTracking();
+    }
+  }
+
+  mergeDomainRecord(target, source, domain) {
+    const base = target && typeof target === 'object' ? target : {
+      timeSpent: 0,
+      visits: 0,
+      lastTitle: domain,
+      category: this.getDomainCategory(domain),
+      hourlyUsage: new Array(24).fill(0)
+    };
+    const hourly = new Array(24).fill(0);
+    const left = Array.isArray(base.hourlyUsage) ? base.hourlyUsage : [];
+    const right = Array.isArray(source.hourlyUsage) ? source.hourlyUsage : [];
+    for (let hour = 0; hour < 24; hour++) hourly[hour] = (left[hour] || 0) + (right[hour] || 0);
+    const lastVisit = Math.max(base.lastVisit || base.lastVisitTime || 0, source.lastVisit || source.lastVisitTime || 0);
+    return {
+      ...base,
+      timeSpent: (base.timeSpent || 0) + (source.timeSpent || 0),
+      visits: (base.visits || 0) + (source.visits || 0),
+      lastTitle: source.lastTitle || base.lastTitle || domain,
+      lastVisit: lastVisit || undefined,
+      lastVisitTime: lastVisit || base.lastVisitTime,
+      category: this.getDomainCategory(domain),
+      hourlyUsage: hourly
+    };
+  }
+
+  async regroupHistory() {
+    return this.runInStorageQueue(async () => {
+      const all = await chrome.storage.local.get(null);
+      const updates = {};
+      Object.keys(all).forEach((key) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !all[key] || typeof all[key] !== 'object') return;
+        const day = all[key];
+        const next = { ...day };
+        let changed = false;
+        Object.keys(day).forEach((domain) => {
+          if (domain === '_timeline' || !next[domain] || typeof next[domain] !== 'object') return;
+          const collapsed = DomainRules.collapseHost(domain, true);
+          if (!collapsed || collapsed === domain || !next[domain]) return;
+          const source = next[domain];
+          delete next[domain];
+          next[collapsed] = this.mergeDomainRecord(next[collapsed], source, collapsed);
+          changed = true;
+        });
+        if (Array.isArray(next._timeline)) {
+          next._timeline = next._timeline.map((event) => {
+            if (!event || !event.domain) return event;
+            const collapsed = DomainRules.collapseHost(event.domain, true);
+            if (!collapsed || collapsed === event.domain) return event;
+            changed = true;
+            return { ...event, domain: collapsed };
+          });
+        }
+        if (changed) updates[key] = next;
+      });
+      if (Object.keys(updates).length) await chrome.storage.local.set(updates);
+
+      const settingsPatch = {};
+      const notes = this.collapseDomainMap(this.settings.siteNotes, (left, right) => left || right);
+      const tags = this.collapseDomainMap(this.settings.siteTags, (left, right) => {
+        const merged = [...(Array.isArray(left) ? left : []), ...(Array.isArray(right) ? right : [])];
+        return [...new Set(merged.map((tag) => String(tag).trim()).filter(Boolean))].slice(0, 8);
+      });
+      const categories = this.collapseDomainMap(this.settings.customCategories);
+      const limits = this.collapseDomainMap(this.settings.dailyLimits?.domains, (left, right) => {
+        const a = Number(left) || 0;
+        const b = Number(right) || 0;
+        if (a <= 0) return b;
+        if (b <= 0) return a;
+        return Math.min(a, b);
+      });
+      if (notes) settingsPatch.siteNotes = notes;
+      if (tags) settingsPatch.siteTags = tags;
+      if (categories) settingsPatch.customCategories = categories;
+      if (limits) settingsPatch.dailyLimits = { ...(this.settings.dailyLimits || {}), domains: limits };
+      if (Object.keys(settingsPatch).length) await this.patchSettings(settingsPatch);
+
+      const dynRes = await chrome.storage.local.get(['timer_dynamic_academic_domains']);
+      if (Array.isArray(dynRes.timer_dynamic_academic_domains)) {
+        const collapsed = new Set();
+        dynRes.timer_dynamic_academic_domains.forEach((domain) => {
+          if (typeof domain === 'string' && domain) {
+            collapsed.add(DomainRules.collapseHost(domain, true) || domain);
+          }
+        });
+        const nextDynamic = [...collapsed].slice(0, 300);
+        this.dynamicAcademicDomains = new Set(nextDynamic);
+        await chrome.storage.local.set({ timer_dynamic_academic_domains: nextDynamic });
+      }
+    });
+  }
+
+  collapseDomainMap(map, merge) {
+    if (!map || typeof map !== 'object') return null;
+    const next = {};
+    let changed = false;
+    Object.entries(map).forEach(([domain, value]) => {
+      const collapsed = DomainRules.collapseHost(String(domain), true) || domain;
+      if (collapsed !== domain) changed = true;
+      if (next[collapsed] === undefined || collapsed === domain) {
+        next[collapsed] = value;
+      } else if (merge) {
+        next[collapsed] = merge(next[collapsed], value);
+        changed = true;
+      }
+    });
+    return changed ? next : null;
+  }
+
   async handleTabChange(tabId) {
-    if (this.activeTabInfo && this.isUserActive) {
+    await this.ready;
+    this.lastTrackedTabId = tabId;
+    if (this.activeTabInfo && this.lastActiveTime) {
       await this.saveTimeSpent(true);
     }
 
     try {
       const tab = await chrome.tabs.get(tabId);
-      if (tab.url) {
-        const domain = this.extractDomain(tab.url);
-        
-        if (domain && !this.isBlacklisted(domain)) {
-          await this.recordVisit(domain, tab.title);
-          this.activeTabInfo = {
-            domain: domain,
-            url: tab.url,
-            title: tab.title,
-            tabId: tab.id
-          };
-          this.lastActiveTime = Date.now();
-          this.lastHeartbeatTime = Date.now();
-          this.isUserActive = true;
-
-          if (this.pomodoro && this.pomodoro.isRunning && !this.pomodoro.isPaused && this.settings.pomoBlockDistract) {
-            const cat = this.getDomainCategory(domain);
-            if (['video', 'social', 'shopping', 'news'].includes(cat)) {
-              this.sendInPageBanner(domain, 0, 0, 100);
-              this.sendNotification(
-                '🛡️ 专注钟进行时防打扰提醒',
-                `您当前正处于 ${this.pomodoro.durationMins} 分钟论文研读专注钟阶段，建议专注于科研与写作！`
-              );
-            }
-          }
-        } else {
-          this.activeTabInfo = null;
-          this.lastActiveTime = null;
-        }
-      } else {
+      if (!tab.url) {
         this.activeTabInfo = null;
-        this.lastActiveTime = null;
+        this.suspendTracking();
+        return;
       }
-    } catch (error) {
+      const domain = this.extractDomain(tab.url);
+      if (!domain || this.isBlacklisted(domain) || this.settings.isPaused) {
+        this.activeTabInfo = null;
+        this.suspendTracking();
+        return;
+      }
+
+      await this.recordVisit(domain, tab.title);
+      this.activeTabInfo = {
+        domain: domain,
+        url: tab.url,
+        title: tab.title,
+        tabId: tab.id
+      };
+      this.lastActiveTime = Date.now();
+      this.lastHeartbeatTime = Date.now();
+      this.isUserActive = true;
+      this.persistSession();
+
+      if (this.pomodoro && this.pomodoro.isRunning && !this.pomodoro.isPaused && this.settings.pomoBlockDistract) {
+        const cat = this.getDomainCategory(domain);
+        if (['video', 'social', 'shopping', 'news'].includes(cat)) {
+          this.sendFocusBanner(domain);
+          this.sendNotification(
+            '专注钟进行时提醒',
+            `当前正在进行 ${this.pomodoro.durationMins} 分钟专注，建议先回到科研与写作。`
+          );
+        }
+      }
+    } catch {
       this.activeTabInfo = null;
-      this.lastActiveTime = null;
+      this.suspendTracking();
     }
   }
 
-  handleWindowBlur() {
-    this.isUserActive = false;
-    this.continuousActiveTime = 0;
-    this.saveTimeSpent(true);
+  async handleWindowBlur() {
+    await this.saveTimeSpent(true);
   }
 
   async handleWindowFocus(windowId) {
-    this.isUserActive = true;
     try {
       const tabs = await chrome.tabs.query({ active: true, windowId: windowId });
       if (tabs.length > 0) {
@@ -475,13 +658,10 @@ class WebsiteTimer {
 
   handleIdleStateChange(state) {
     if (state === 'idle' || state === 'locked') {
-      this.isUserActive = false;
       this.continuousActiveTime = 0;
       this.saveTimeSpent(true);
     } else if (state === 'active') {
-      this.isUserActive = true;
-      this.lastActiveTime = Date.now();
-      chrome.tabs.query({ active: true, currentWindow: true }).then(tabs => {
+      chrome.tabs.query({ active: true, lastFocusedWindow: true }).then((tabs) => {
         if (tabs && tabs.length > 0) {
           this.handleTabChange(tabs[0].id);
         }
@@ -508,7 +688,7 @@ class WebsiteTimer {
       const durationMs = chunkEnd - curr;
 
       if (durationMs > 0) {
-        chunks.push({ dateKey, hour, durationMs });
+        chunks.push({ dateKey, hour, durationMs, endMs: chunkEnd });
       }
       curr = chunkEnd;
     }
@@ -516,65 +696,60 @@ class WebsiteTimer {
   }
 
   async saveTimeSpent(isFlush = false) {
-    if (!this.activeTabInfo || !this.lastActiveTime || this.settings.isPaused) {
-      return;
-    }
-
-    // 🛡️ 心跳保护：如果距离上一次页面活跃心跳超过 45 秒，说明用户停止了交互或离开电脑，直接终止本次挂线计时
-    // 切换标签页刷盘时 (!isFlush) 判定心跳超时，用户主动切换触发的 flush 应当保留
-    if (!isFlush && this.lastHeartbeatTime && (Date.now() - this.lastHeartbeatTime > 45000)) {
-      this.isUserActive = false;
-      this.lastActiveTime = null;
-      this.lastHeartbeatTime = null;
-      return;
-    }
+    if (!this.activeTabInfo || !this.lastActiveTime) return;
+    if (this.settings.isPaused && !isFlush) return;
 
     const activeTab = { ...this.activeTabInfo };
     const domain = activeTab.domain;
-    if (!domain || this.isBlacklisted(domain)) {
-      return;
-    }
+    if (!domain || this.isBlacklisted(domain)) return;
 
     const rawTitle = activeTab.title || domain;
     const tabTitle = String(rawTitle).trim().slice(0, 120);
     const now = Date.now();
     const startTime = this.lastActiveTime;
-    const timeSpent = now - startTime;
-    // 切换标签页/窗口失焦时，>=1000ms 均入库避免丢失查阅碎片时长；常规心跳保存则遵从设置阈值
+    let timeSpent = now - startTime;
+    let creditedEnd = now;
     const threshold = isFlush ? 1000 : (this.settings.minTimeThreshold || 5000);
 
-    // 🛡️ 强制防离线防休眠心跳保护：
-    // 如果两次统计记录之间跨度超过 2 分钟 (120,000 ms)，说明中间电脑处于睡眠/关屏/后台挂起状态，
-    // 必须直接丢弃该段空转虚假时长，重置连续专注计时基准，防止将过夜休眠误算为网站使用时长！
-    if (timeSpent > 120000) {
+    // 电脑休眠或后台被挂起时，只保留唤醒前最多 2 分钟，超出的空档不记入。
+    if (timeSpent > MAX_UNSAVED_GAP_MS) {
+      creditedEnd = startTime + MAX_UNSAVED_GAP_MS;
+      timeSpent = MAX_UNSAVED_GAP_MS;
       this.continuousActiveTime = 0;
-      this.lastActiveTime = now;
-      await this.checkDailyRollover();
-      return;
     }
+
+    // 先关掉这一段，再异步落盘。失焦后回到浏览器时不会把离开的时间补记进去。
+    if (isFlush) {
+      this.lastActiveTime = null;
+      this.isUserActive = false;
+    } else if (timeSpent >= threshold) {
+      this.lastActiveTime = now;
+      this.lastHeartbeatTime = now;
+    }
+    this.persistSession();
 
     if (timeSpent < threshold) {
+      if (creditedEnd !== now) await this.checkDailyRollover();
       return;
     }
 
-    this.lastActiveTime = now;
     this.isSaving = true;
 
     return this.runInStorageQueue(async () => {
       try {
         this.continuousActiveTime += timeSpent;
-        this.checkBreakReminder();
+        await this.checkBreakReminder();
 
         const today = this.getTodayKey();
         if (today !== this.currentDay) {
           await this.performDailyRollover(this.currentDay, today);
         }
 
-        const chunks = this.splitDurationByHourAndDay(startTime, now);
+        const chunks = this.splitDurationByHourAndDay(startTime, creditedEnd);
         let hasTodayChunk = false;
 
         for (const chunk of chunks) {
-          const { dateKey, hour, durationMs } = chunk;
+          const { dateKey, hour, durationMs, endMs } = chunk;
           const result = await chrome.storage.local.get([dateKey]);
           const dayData = (result && typeof result[dateKey] === 'object' && result[dateKey] !== null)
             ? result[dateKey]
@@ -585,42 +760,49 @@ class WebsiteTimer {
               timeSpent: 0,
               lastTitle: tabTitle,
               visits: 1,
-              lastVisitTime: now,
+              lastVisitTime: endMs,
               category: this.getDomainCategory(domain),
               hourlyUsage: new Array(24).fill(0)
             };
           }
 
           if (!Array.isArray(dayData[domain].hourlyUsage) || dayData[domain].hourlyUsage.length !== 24) {
-            dayData[domain].hourlyUsage = new Array(24).fill(0);
+            const previous = Array.isArray(dayData[domain].hourlyUsage) ? dayData[domain].hourlyUsage : [];
+            const hourly = new Array(24).fill(0);
+            previous.forEach((value, index) => {
+              if (index < 24) hourly[index] = value || 0;
+            });
+            dayData[domain].hourlyUsage = hourly;
           }
           dayData[domain].category = this.getDomainCategory(domain);
 
           dayData[domain].timeSpent = (dayData[domain].timeSpent || 0) + durationMs;
           dayData[domain].hourlyUsage[hour] = (dayData[domain].hourlyUsage[hour] || 0) + durationMs;
           dayData[domain].lastTitle = tabTitle;
-          dayData[domain].lastVisit = now;
+          dayData[domain].lastVisit = endMs;
 
           if (!Array.isArray(dayData._timeline)) {
             dayData._timeline = [];
           }
 
-          const category = this.getDomainCategory(domain);
-          const timeString = new Date(now).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+          const category = dayData[domain].category || this.getDomainCategory(domain);
+          const chunkDate = new Date(endMs);
+          const timeString = chunkDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
           const lastEvent = dayData._timeline[dayData._timeline.length - 1];
-
           const cleanUrl = activeTab.url ? String(activeTab.url).slice(0, 300) : '';
 
-          if (lastEvent && lastEvent.domain === domain && (now - (lastEvent.timestamp || 0) < 120000)) {
+          if (lastEvent && lastEvent.domain === domain && (endMs - (lastEvent.timestamp || 0) < 120000)) {
             lastEvent.durationMs = (lastEvent.durationMs || 0) + durationMs;
-            lastEvent.timestamp = now;
+            lastEvent.timestamp = endMs;
+            lastEvent.time = timeString;
+            lastEvent.date = dateKey;
             if (cleanUrl) lastEvent.url = cleanUrl;
             if (tabTitle) lastEvent.title = tabTitle;
           } else {
             dayData._timeline.push({
               date: dateKey,
               time: timeString,
-              timestamp: now,
+              timestamp: endMs,
               domain: domain,
               url: cleanUrl,
               title: tabTitle,
@@ -628,26 +810,24 @@ class WebsiteTimer {
               category: category
             });
 
-            if (dayData._timeline.length > 100) {
+            if (dayData._timeline.length > TIMELINE_LIMIT) {
               dayData._timeline.shift();
             }
           }
 
           await chrome.storage.local.set({ [dateKey]: dayData });
 
-          // 核心修复：仅对属于当天的统计块执行角标更新与每日限额判定
-          // 彻底防止昨日跨日时间块污染今日 Badge 与今日限额！
           if (dateKey === today) {
             hasTodayChunk = true;
             this.updateBadge(dayData);
-            this.checkLimits(domain, dayData);
+            await this.checkLimits(domain, dayData);
           }
         }
 
-        // 如果本次保存的所有分块均属于昨日，确保今日角标依然正确展示今日实际数据
         if (!hasTodayChunk) {
           this.updateBadge();
         }
+        this.persistSession();
       } catch (error) {
         console.error('保存时间数据失败:', error);
       } finally {
@@ -656,23 +836,23 @@ class WebsiteTimer {
     });
   }
 
-  checkBreakReminder() {
+  async checkBreakReminder() {
     const reminderMins = this.settings.breakReminderMins || 0;
     if (reminderMins <= 0) return;
 
     const thresholdMs = reminderMins * 60000;
     const todayKey = this.getTodayKey();
-    const notified = this.settings.notifiedLimits || {};
+    const notified = { ...(this.settings.notifiedLimits || {}) };
     const breakKey = `${todayKey}_break_${Math.floor(this.continuousActiveTime / thresholdMs)}`;
 
     if (this.continuousActiveTime >= thresholdMs && !notified[breakKey]) {
       this.sendNotification(
-        '🍵 连续上网护眼提醒',
-        `您已连续专注浏览网页 ${reminderMins} 分钟！建议站起来活动身体，远眺放松眼睛。`
+        '连续上网护眼提醒',
+        `已连续浏览网页 ${reminderMins} 分钟，建议站起来活动一下，远眺放松眼睛。`
       );
       notified[breakKey] = true;
       this.settings.notifiedLimits = notified;
-      chrome.storage.local.set({ timer_settings: { ...this.settings, notifiedLimits: notified } });
+      await this.patchSettings({ notifiedLimits: notified });
     }
   }
 
@@ -705,6 +885,8 @@ class WebsiteTimer {
             todayData[domain].lastVisitTime = Date.now();
           }
           todayData[domain].lastTitle = cleanTitle;
+          const customCategory = this.settings?.customCategories?.[domain];
+          if (customCategory) todayData[domain].category = customCategory;
         }
 
         await chrome.storage.local.set({ [today]: todayData });
@@ -714,27 +896,34 @@ class WebsiteTimer {
     });
   }
 
-  checkLimits(domain, todayData) {
+  async checkLimits(domain, todayData) {
     if (!todayData || typeof todayData !== 'object') return;
     const limits = this.settings.dailyLimits || {};
     const todayKey = this.getTodayKey();
-    const notified = this.settings.notifiedLimits || {};
+    const notified = { ...(this.settings.notifiedLimits || {}) };
+    let changed = false;
+    Object.keys(notified).forEach((key) => {
+      if (!key.startsWith(todayKey)) {
+        delete notified[key];
+        changed = true;
+      }
+    });
 
     if (limits.global && limits.global > 0) {
       let totalMs = 0;
       Object.entries(todayData).forEach(([k, d]) => {
         if (k !== '_timeline' && d && typeof d === 'object') totalMs += (d.timeSpent || 0);
       });
-      
+
       const globalNotifiedKey = `${todayKey}_global`;
       if (totalMs >= limits.global && !notified[globalNotifiedKey]) {
+        const limitMins = Math.max(1, Math.round(limits.global / 60000));
         this.sendNotification(
-          '⏰ 每日浏览时长达到上限',
-          `您今日的网页浏览总时长已达到 ${(limits.global / 3600000).toFixed(1)} 小时限制！`
+          '每日浏览时长达到上限',
+          `今日网页浏览总时长已达到 ${limitMins} 分钟限制。`
         );
         notified[globalNotifiedKey] = true;
-        this.settings.notifiedLimits = notified;
-        chrome.storage.local.set({ timer_settings: { ...this.settings, notifiedLimits: notified } });
+        changed = true;
       }
     }
 
@@ -747,21 +936,24 @@ class WebsiteTimer {
       if (pct >= 80 && pct < 100 && !notified[warn80Key]) {
         this.sendInPageBanner(domain, Math.round(domainSpentMs / 60000), Math.round(domainLimitMs / 60000), pct);
         notified[warn80Key] = true;
-        this.settings.notifiedLimits = notified;
-        chrome.storage.local.set({ timer_settings: { ...this.settings, notifiedLimits: notified } });
+        changed = true;
       }
 
       const domainNotifiedKey = `${todayKey}_${domain}`;
       if (domainSpentMs >= domainLimitMs && !notified[domainNotifiedKey]) {
         this.sendNotification(
-          `🛑 网站限额提醒: ${domain}`,
-          `您在 ${domain} 的浏览时长已达到 ${(domainLimitMs / 60000).toFixed(0)} 分钟限制！`
+          `网站限额提醒: ${domain}`,
+          `在 ${domain} 的浏览时长已达到 ${Math.round(domainLimitMs / 60000)} 分钟限制。`
         );
         this.sendInPageBanner(domain, Math.round(domainSpentMs / 60000), Math.round(domainLimitMs / 60000), 100);
         notified[domainNotifiedKey] = true;
-        this.settings.notifiedLimits = notified;
-        chrome.storage.local.set({ timer_settings: { ...this.settings, notifiedLimits: notified } });
+        changed = true;
       }
+    }
+
+    if (changed) {
+      this.settings.notifiedLimits = notified;
+      await this.patchSettings({ notifiedLimits: notified });
     }
   }
 
@@ -769,10 +961,24 @@ class WebsiteTimer {
     if (this.activeTabInfo && this.activeTabInfo.tabId) {
       chrome.tabs.sendMessage(this.activeTabInfo.tabId, {
         type: 'SHOW_LIMIT_BANNER',
+        kind: 'limit',
         domain: domain,
         currentMins: currentMins,
         limitMins: limitMins,
         percent: percent
+      }).catch(() => {});
+    }
+  }
+
+  sendFocusBanner(domain) {
+    if (this.activeTabInfo && this.activeTabInfo.tabId) {
+      chrome.tabs.sendMessage(this.activeTabInfo.tabId, {
+        type: 'SHOW_LIMIT_BANNER',
+        kind: 'focus',
+        domain: domain,
+        currentMins: 0,
+        limitMins: 0,
+        percent: 0
       }).catch(() => {});
     }
   }
@@ -792,7 +998,7 @@ class WebsiteTimer {
   async updateBadge(todayData = null) {
     try {
       if (this.settings.isPaused) {
-        chrome.action.setBadgeText({ text: 'PAUSE' });
+        chrome.action.setBadgeText({ text: '停' });
         chrome.action.setBadgeBackgroundColor({ color: '#757575' });
         return;
       }
@@ -822,16 +1028,15 @@ class WebsiteTimer {
       if (totalMinutes < 60) {
         text = `${totalMinutes}m`;
       } else {
-        const hours = (totalMinutes / 60).toFixed(1);
+        const hours = Math.round(totalMinutes / 60);
         text = `${hours}h`;
       }
 
-      chrome.action.setBadgeText({ text: text });
-      // 如果当前正处于学术科研网站，Badge 高亮显示高贵的学术紫色 (#8b5cf6)；否则为活力橙 (#ff5722)
+      chrome.action.setBadgeText({ text: text.slice(0, 4) });
       const currentCat = this.activeTabInfo?.domain ? this.getDomainCategory(this.activeTabInfo.domain) : 'other';
       const badgeColor = (currentCat === 'academic') ? '#8b5cf6' : '#ff5722';
       chrome.action.setBadgeBackgroundColor({ color: badgeColor });
-    } catch (e) {
+    } catch {
       // 忽略 Badge 更新异常
     }
   }
@@ -842,7 +1047,7 @@ class WebsiteTimer {
       if (!result) return;
       const keys = Object.keys(result);
       const dateKeys = keys.filter(key => /^\d{4}-\d{2}-\d{2}$/.test(key));
-      
+
       const retentionDays = this.settings.retentionDays || 90;
       if (retentionDays > 0) {
         const cutoffDateObj = new Date();
@@ -851,11 +1056,10 @@ class WebsiteTimer {
         const month = String(cutoffDateObj.getMonth() + 1).padStart(2, '0');
         const day = String(cutoffDateObj.getDate()).padStart(2, '0');
         const cutoffDate = `${year}-${month}-${day}`;
-        
+
         const keysToRemove = dateKeys.filter(key => key < cutoffDate);
         if (keysToRemove.length > 0) {
           await chrome.storage.local.remove(keysToRemove);
-          console.log(`按 ${retentionDays} 天保留策略清理老旧数据:`, keysToRemove);
         }
       }
     } catch (error) {
@@ -867,7 +1071,6 @@ class WebsiteTimer {
     if (this.isUserActive && this.activeTabInfo && this.lastActiveTime && !this.settings.isPaused) {
       await this.saveTimeSpent();
     }
-    // 检查专注钟休眠恢复后的过期状态
     if (this.pomodoro && this.pomodoro.isRunning && !this.pomodoro.isPaused && this.pomodoro.endTime) {
       if (Date.now() >= this.pomodoro.endTime) {
         await this.handlePomodoroComplete();
@@ -898,24 +1101,38 @@ class WebsiteTimer {
       }
     } catch (e) {
       console.error('初始化番茄钟状态失败:', e);
+      this.pomodoro = {
+        isRunning: false,
+        isPaused: false,
+        durationMins: 25,
+        remainingSecs: 1500,
+        endTime: null
+      };
     }
   }
 
+  async ensurePomodoro() {
+    if (!this.pomodoro) await this.initPomodoro();
+  }
+
   async setPomodoroPreset(mins) {
+    await this.ensurePomodoro();
+    const safeMins = Math.max(1, parseInt(mins, 10) || 25);
     if (chrome.alarms) {
       chrome.alarms.clear('pomodoro_timer');
     }
     this.pomodoro = {
       isRunning: false,
       isPaused: false,
-      durationMins: mins,
-      remainingSecs: mins * 60,
+      durationMins: safeMins,
+      remainingSecs: safeMins * 60,
       endTime: null
     };
     await chrome.storage.local.set({ pomodoro_state: this.pomodoro });
   }
 
   async togglePomodoro() {
+    await this.ensurePomodoro();
     if (this.pomodoro.isRunning && !this.pomodoro.isPaused) {
       if (chrome.alarms) {
         chrome.alarms.clear('pomodoro_timer');
@@ -942,6 +1159,7 @@ class WebsiteTimer {
   }
 
   async resetPomodoro() {
+    await this.ensurePomodoro();
     if (chrome.alarms) {
       chrome.alarms.clear('pomodoro_timer');
     }
@@ -957,15 +1175,10 @@ class WebsiteTimer {
   }
 
   async handleMidnightAlarm() {
-    const today = this.getTodayKey();
-    const prevDay = this.currentDay;
-    // 1. 如果当前有正在活跃的标签页，先将零点前的时长封存并入库至昨日
     if (this.isUserActive && this.activeTabInfo && this.lastActiveTime && !this.settings.isPaused) {
       await this.saveTimeSpent(true);
     }
-    // 2. 检查并执行跨日平滑重置 (若 saveTimeSpent 已执行跨日重置则自动跳过)
     await this.checkDailyRollover();
-    // 3. 预约下一个零点定时器
     this.scheduleMidnightAlarm();
   }
 
@@ -973,61 +1186,48 @@ class WebsiteTimer {
     const today = this.getTodayKey();
     if (today !== this.currentDay) {
       const prevDay = this.currentDay;
-      console.log(`[网站统计] 检测到日期变更 (${prevDay} -> ${today})，执行每日跨日重置`);
       await this.performDailyRollover(prevDay, today);
       this.scheduleMidnightAlarm();
     }
   }
 
   async performDailyRollover(prevDay, today) {
-    // 🛡️ 幂等保护：今日如果已经执行过跨日重置，无需重复触发
-    if (this.lastRolloverDate === today) {
-      return;
-    }
-    return this.runInStorageQueue(async () => {
-      if (this.lastRolloverDate === today) {
-        return;
-      }
+    if (this.lastRolloverDate === today) return;
+    const work = async () => {
+      if (this.lastRolloverDate === today) return;
       this.lastRolloverDate = today;
       try {
-        console.log(`[网站统计] 执行每日凌晨自动重置流程 (${prevDay} -> ${today})...`);
         this.currentDay = today;
         this.continuousActiveTime = 0;
 
-        // 如果用户当前正在活跃浏览，重置计时基准为当前时间，之后产生的时长完整归入今日
         if (this.isUserActive) {
           this.lastActiveTime = Date.now();
           this.lastHeartbeatTime = Date.now();
         }
 
-        // 清空每日限额通知记录并更新持久化标记
-        if (this.settings) {
-          this.settings.notifiedLimits = {};
-          await chrome.storage.local.set({
-            timer_settings: this.settings,
-            timer_last_date: today
-          });
-        } else {
-          await chrome.storage.local.set({ timer_last_date: today });
-        }
+        const stored = await chrome.storage.local.get(['timer_settings']);
+        const merged = { ...this.defaultSettings, ...(stored.timer_settings || {}), notifiedLimits: {} };
+        this.settings = merged;
+        await chrome.storage.local.set({
+          timer_settings: merged,
+          timer_last_date: today
+        });
 
-        // 按保留策略清理老旧历史数据
         await this.resetDailyData();
-
-        // 将今日角标重置清空（0 分钟）
         await this.updateBadge({});
+        this.persistSession();
 
-        // 向所有已打开的页面（Popup, Focus等）广播跨日重置事件
         chrome.runtime.sendMessage({
           type: 'DATE_ROLLOVER',
           previousDate: prevDay,
           currentDate: today
         }).catch(() => {});
-        console.log(`[网站统计] 每日凌晨自动重置已完成，今日 (${today}) 统计周期已就绪。`);
       } catch (err) {
         console.error('执行每日跨日重置流程异常:', err);
       }
-    });
+    };
+    if (this.queueDepth > 0) return work();
+    return this.runInStorageQueue(work);
   }
 
   async handlePomodoroComplete() {
@@ -1045,21 +1245,16 @@ class WebsiteTimer {
     await chrome.storage.local.set({ pomodoro_state: this.pomodoro });
 
     this.sendNotification(
-      '🎉 番茄钟专注完成！',
-      `您已成功完成 ${mins} 分钟科研专注！研读辛苦了，建议休息放松一下眼睛。`
+      '番茄钟专注完成',
+      `已完成 ${mins} 分钟专注，可以休息一下眼睛。`
     );
   }
 }
 
 const websiteTimer = new WebsiteTimer();
 
-setInterval(() => {
-  websiteTimer.checkDailyRollover();
-  websiteTimer.forceSave();
-}, 15000);
-
 chrome.runtime.onStartup.addListener(async () => {
-  console.log('网站使用时长统计器已启动');
+  await websiteTimer.ready;
   websiteTimer.setupAlarms();
   await websiteTimer.checkDailyRollover();
   await websiteTimer.resetDailyData();
@@ -1067,7 +1262,7 @@ chrome.runtime.onStartup.addListener(async () => {
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
-  console.log('网站使用时长统计器已安装/重载');
+  await websiteTimer.ready;
   websiteTimer.setupAlarms();
   await websiteTimer.checkDailyRollover();
   await websiteTimer.resetDailyData();
